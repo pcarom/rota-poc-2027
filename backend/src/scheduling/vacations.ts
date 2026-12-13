@@ -1,4 +1,5 @@
 import { addDays, compareIsoDates } from '../common/date.utils';
+import { periodBounds } from '../common/period';
 
 /** Periodo de vacaciones en fechas ISO (AAAA-MM-DD), ambos extremos incluidos. */
 export interface VacationRange {
@@ -6,7 +7,7 @@ export interface VacationRange {
   end: string;
 }
 
-/** Fechas ISO de vacaciones de cada profesional (por id) dentro de un año. */
+/** Fechas ISO de vacaciones de cada profesional (por id) dentro de un periodo. */
 export type VacationDays = ReadonlyMap<string, ReadonlySet<string>>;
 
 /** Ordena los periodos y fusiona los solapados o contiguos (el fin + 1 día es el inicio del siguiente). */
@@ -26,18 +27,17 @@ export function normaliseVacations(ranges: readonly VacationRange[]): VacationRa
   return merged;
 }
 
-/** Días de vacaciones de cada profesional que caen en el año natural indicado. */
-export function vacationDaysForYear(
+/** Días de vacaciones de cada profesional que caen en el periodo (1 de febrero de `year` a 31 de enero siguiente). */
+export function vacationDaysForPeriod(
   doctors: readonly { id: string; vacations?: readonly VacationRange[] }[],
   year: number,
 ): VacationDays {
-  const yearStart = `${year}-01-01`;
-  const yearEnd = `${year}-12-31`;
+  const { start: periodStart, end: periodEnd } = periodBounds(year);
   const result = new Map<string, Set<string>>();
   for (const doctor of doctors) {
     for (const { start, end } of doctor.vacations ?? []) {
-      const from = compareIsoDates(start, yearStart) < 0 ? yearStart : start;
-      const to = compareIsoDates(end, yearEnd) > 0 ? yearEnd : end;
+      const from = compareIsoDates(start, periodStart) < 0 ? periodStart : start;
+      const to = compareIsoDates(end, periodEnd) > 0 ? periodEnd : end;
       for (let day = from; compareIsoDates(day, to) <= 0; day = addDays(day, 1)) {
         let days = result.get(doctor.id);
         if (!days) {

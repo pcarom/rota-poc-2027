@@ -21,6 +21,7 @@ import { RotaService } from './rota.service';
 import { HolidaysService } from '../holidays/holidays.service';
 import { AppConfigService } from '../config/app-config.service';
 import { OptionalTeamIdPipe } from '../teams/team-id.pipe';
+import { periodLabel } from '../common/period';
 
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -47,7 +48,7 @@ export class RotaController {
     const buffer = await this.rotaExportService.buildWorkbook(rotas);
     return new StreamableFile(buffer, {
       type: XLSX_CONTENT_TYPE,
-      disposition: `attachment; filename="cuadrante-guardias-${year}.xlsx"`,
+      disposition: `attachment; filename="cuadrante-guardias-${periodLabel(year)}.xlsx"`,
       length: buffer.length,
     });
   }
@@ -102,15 +103,15 @@ export class RotaController {
     return this.rotaService.addDoctor(year, rotaType, request, teamId);
   }
 
+  /** Asegura los festivos de los dos años naturales del periodo de `year`. */
   private async ensureHolidaysLoaded(year: number): Promise<void> {
-    try {
-      await this.holidaysService.getHolidays(
-        year,
-        this.appConfigService.city,
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new BadGatewayException(`No se han podido obtener los festivos de ${year}: ${message}`);
+    for (const naturalYear of [year, year + 1]) {
+      try {
+        await this.holidaysService.getHolidays(naturalYear, this.appConfigService.city);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new BadGatewayException(`No se han podido obtener los festivos de ${naturalYear}: ${message}`);
+      }
     }
   }
 }

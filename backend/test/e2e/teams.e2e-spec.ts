@@ -258,7 +258,7 @@ describe('Equipos', () => {
     expect(invalid.json().message).toBe('el equipo debe ser un número entero');
   });
 
-  it('cada equipo tiene sus propios cuadrantes del año', async () => {
+  it('cada equipo tiene sus propios cuadrantes del periodo', async () => {
     const [main] = await listTeams();
     const other = await createTeam('Urgencias Norte');
 
@@ -468,8 +468,9 @@ describe('Equipos', () => {
       let saturdays = 0;
       for (const day of ap.schedule as Day[]) {
         const date = new Date(`${day.date}T00:00:00.000Z`);
-        // Los sábados festivos y los festivos especiales (25-12-2027) usan la categoría festivo.
-        if (date.getUTCDay() !== 6 || ['2027-05-01', '2027-12-25'].includes(day.date)) {
+        // Los sábados festivos y los festivos especiales (25-12-2027 y 01-01-2028, del mismo
+        // periodo) usan la categoría festivo.
+        if (date.getUTCDay() !== 6 || ['2027-05-01', '2027-12-25', '2028-01-01'].includes(day.date)) {
           continue;
         }
         saturdays += 1;
@@ -490,16 +491,16 @@ describe('Equipos', () => {
       });
       const busy = generated
         .json()[1]
-        .schedule.find((entry: { date: string }) => entry.date === '2027-01-16')
+        .schedule.find((entry: { date: string }) => entry.date === '2027-02-13')
         .doctors.map((doctor: { doctor_id: string }) => doctor.doctor_id);
       const extra = AP_POOL_17.find((doctor) => !busy.includes(doctor.id))!;
       const response = await app.inject({
         method: 'POST',
         url: `/api/v1/rota/2027/AP/add?team_id=${main.id}`,
-        payload: { date: '2027-01-16', doctor_id: extra.id },
+        payload: { date: '2027-02-13', doctor_id: extra.id },
       });
       expect(response.statusCode).toBe(200);
-      const day = response.json().schedule.find((entry: { date: string }) => entry.date === '2027-01-16');
+      const day = response.json().schedule.find((entry: { date: string }) => entry.date === '2027-02-13');
       const added = day.doctors.find(
         (doctor: { doctor_id: string; role: string }) => doctor.doctor_id === extra.id && doctor.role === 'refuerzo',
       );

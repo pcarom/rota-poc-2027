@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
-import { toIsoDate } from '../common/date.utils';
+import { fromIsoDate, toIsoDate } from '../common/date.utils';
+import { periodBounds } from '../common/period';
 import { isSanidadSpecialHoliday, sanidadSpecialHolidays } from '../common/sanidad-holidays';
 import { HolidayEntity } from '../rota/entities/holiday.entity';
 import { DayInfo, DayType } from '../scheduling/scheduling.types';
@@ -108,10 +109,12 @@ export function classifyDay(date: Date, holidays: Set<Date>, config: ShiftConfig
   };
 }
 
-export function classifyYear(year: number, holidays: Set<Date>, config: ShiftConfig): DayInfo[] {
+/** Días del periodo de `year`: del 1 de febrero de `year` al 31 de enero de `year + 1`. */
+export function classifyPeriod(year: number, holidays: Set<Date>, config: ShiftConfig): DayInfo[] {
   const days: DayInfo[] = [];
-  const current = new Date(Date.UTC(year, 0, 1));
-  const end = new Date(Date.UTC(year, 11, 31));
+  const bounds = periodBounds(year);
+  const current = fromIsoDate(bounds.start);
+  const end = fromIsoDate(bounds.end);
 
   while (current <= end) {
     days.push(classifyDay(new Date(current), holidays, config));
@@ -199,6 +202,26 @@ export async function getHolidays(
   return fetchHolidays(year, city, repository, fetcher);
 }
 
+/**
+ * Festivos del periodo de `year`: los del año natural `year` desde el 1 de febrero y los de
+ * `year + 1` hasta el 31 de enero, cada uno de su caché (o de la API si no la hay).
+ */
+export async function getPeriodHolidays(
+  year: number,
+  city: string,
+  repository: HolidayRepositoryPort,
+  fetcher: (year: number) => Promise<HolidayApiItem[]>,
+) {
+  const { start, end } = periodBounds(year);
+  const firstYear = await getHolidays(year, city, repository, fetcher);
+  const nextYear = await getHolidays(year + 1, city, repository, fetcher);
+  // Cada año natural sólo aporta su parte del periodo, con fechas de ese mismo año.
+  return [
+    ...firstYear.filter((holiday) => holiday.date >= start && holiday.date <= `${year}-12-31`),
+    ...nextYear.filter((holiday) => holiday.date >= `${year + 1}-01-01` && holiday.date <= end),
+  ];
+}
+
 @Injectable()
 export class HolidaysService {
   constructor(
@@ -214,6 +237,12 @@ export class HolidaysService {
 
   async getHolidays(year: number, city: string) {
     return getHolidays(year, city, this.repositoryPort, (targetYear) =>
+      this.fetchHolidayApi(targetYear),
+    );
+  }
+
+  async getPeriodHolidays(year: number, city: string) {
+    return getPeriodHolidays(year, city, this.repositoryPort, (targetYear) =>
       this.fetchHolidayApi(targetYear),
     );
   }

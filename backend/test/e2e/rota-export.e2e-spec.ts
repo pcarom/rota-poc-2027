@@ -37,7 +37,7 @@ const CABECERA_ESTADISTICAS = [
   'Sábados',
   'Festivos',
   'Refuerzos',
-  'Ene',
+  // Meses en el orden del periodo: de febrero a enero.
   'Feb',
   'Mar',
   'Abr',
@@ -49,6 +49,7 @@ const CABECERA_ESTADISTICAS = [
   'Oct',
   'Nov',
   'Dic',
+  'Ene',
 ];
 
 const CABECERA_HORARIOS = ['Papel', 'Horario', 'Horas', 'Turnos AC', 'Horas AC', 'Turnos AP', 'Horas AP'];
@@ -215,7 +216,7 @@ describe('Exportación del cuadrante a Excel', () => {
 
     expect(response.statusCode).toBe(404);
     expect(response.json().message).toBe(
-      `No se ha encontrado ningún cuadrante para el año ${YEAR_2026}`,
+      'No se ha encontrado ningún cuadrante para el periodo 2026-2027',
     );
   });
 
@@ -238,7 +239,7 @@ describe('Exportación del cuadrante a Excel', () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers['content-type']).toBe(XLSX_CONTENT_TYPE);
     expect(response.headers['content-disposition']).toBe(
-      `attachment; filename="cuadrante-guardias-${YEAR_2026}.xlsx"`,
+      'attachment; filename="cuadrante-guardias-2026-2027.xlsx"',
     );
 
     const workbook = await cargarLibro(response.rawPayload);
@@ -251,18 +252,25 @@ describe('Exportación del cuadrante a Excel', () => {
     expect(cuadrante.rowCount).toBe(366);
   });
 
-  it('la primera fila es el 1 de enero: festivo especial, 23 h de guardia en AC y AP, 12 h de refuerzo y dos refuerzos; un laborable lleva uno', async () => {
+  it('la primera fila es el 1 de febrero (domingo) y el 1 de enero va con el periodo: festivo especial, 23 h de guardia en AC y AP, 12 h de refuerzo y dos refuerzos; un laborable lleva uno', async () => {
     await generar();
 
     const workbook = await cargarLibro((await exportar()).rawPayload);
     const cuadrante = workbook.getWorksheet('Cuadrante')!;
-    const fila = cuadrante.getRow(2);
+    const primera = cuadrante.getRow(2);
 
-    const fecha = fila.getCell(1).value;
-    expect(fecha).toBeInstanceOf(Date);
-    expect((fecha as Date).toISOString()).toBe('2026-01-01T00:00:00.000Z');
-    expect(fila.getCell(1).numFmt).toBe('dd/mm/yyyy');
-    expect(fila.getCell(2).value).toBe('jueves');
+    const fechaPrimera = primera.getCell(1).value;
+    expect(fechaPrimera).toBeInstanceOf(Date);
+    expect((fechaPrimera as Date).toISOString()).toBe('2026-02-01T00:00:00.000Z');
+    expect(primera.getCell(1).numFmt).toBe('dd/mm/yyyy');
+    expect(primera.getCell(2).value).toBe('domingo');
+    expect(primera.getCell(3).value).toBe('Festivo');
+    expect(String(primera.getCell(10).value).split(', ')).toHaveLength(1);
+    const ultima = cuadrante.getRow(cuadrante.rowCount);
+    expect((ultima.getCell(1).value as Date).toISOString()).toBe('2027-01-31T00:00:00.000Z');
+
+    const fila = filaDeFecha(cuadrante, '2027-01-01');
+    expect(fila.getCell(2).value).toBe('viernes');
     expect(fila.getCell(3).value).toBe('Festivo especial');
     expect(fila.getCell(5).value).toBe('09:00–08:00+1');
     expect(fila.getCell(6).value).toBe(23);
@@ -279,7 +287,7 @@ describe('Exportación del cuadrante a Excel', () => {
     expect(segundoFestivo.split(', ')).toHaveLength(2);
     expect(segundoFestivo).not.toContain('R:');
 
-    const laborable = filaDeFecha(cuadrante, '2026-01-07');
+    const laborable = filaDeFecha(cuadrante, '2026-02-04');
     expect(String(laborable.getCell(10).value).split(', ')).toHaveLength(1);
     expect(laborable.getCell(11).value).toBe('15:00–22:00');
     expect(laborable.getCell(12).value).toBe(7);
@@ -305,19 +313,19 @@ describe('Exportación del cuadrante a Excel', () => {
     const workbook = await cargarLibro((await exportar()).rawPayload);
     const cuadrante = workbook.getWorksheet('Cuadrante')!;
 
-    const sabado = filaDeFecha(cuadrante, '2026-01-03');
+    const sabado = filaDeFecha(cuadrante, '2026-02-07');
     expect(sabado.getCell(2).value).toBe('sábado');
     expect(sabado.getCell(3).value).toBe('Sábado');
     expect(sabado.getCell(6).value).toBe(18);
 
-    const laborable = filaDeFecha(cuadrante, '2026-01-07');
+    const laborable = filaDeFecha(cuadrante, '2026-02-04');
     expect(laborable.getCell(2).value).toBe('miércoles');
     expect(laborable.getCell(3).value).toBe('Laborable');
     expect(laborable.getCell(5).value).toBe('15:00–08:00+1');
     expect(laborable.getCell(6).value).toBe(17);
   });
 
-  it('2027: un sábado muestra la guardia de 24h y el refuerzo de 12h (10:00–22:00), también en los campos nuevos de la API', async () => {
+  it('periodo 2027-2028: un sábado muestra la guardia de 24h y el refuerzo de 12h (10:00–22:00), también en los campos nuevos de la API', async () => {
     const generacion = await app.inject({
       method: 'POST',
       url: '/api/v1/rota/generate',
@@ -336,11 +344,11 @@ describe('Exportación del cuadrante a Excel', () => {
     }
 
     // Con la configuración por defecto el sábado lleva un único refuerzo, de AP o de AC.
-    const sabadoAc = ac2027.schedule.find((dia: { date: string }) => dia.date === '2027-01-09');
+    const sabadoAc = ac2027.schedule.find((dia: { date: string }) => dia.date === '2027-02-06');
     const guardiaApi = sabadoAc.doctors.find((doctor: { role: string }) => doctor.role === 'guardia');
     expect(guardiaApi).toMatchObject({ duration_hours: 24, shift_start: '09:00', shift_end: '09:00+1' });
 
-    const sabadoAp = ap2027.schedule.find((dia: { date: string }) => dia.date === '2027-01-09');
+    const sabadoAp = ap2027.schedule.find((dia: { date: string }) => dia.date === '2027-02-06');
     const refuerzoApi = [...sabadoAc.doctors, ...sabadoAp.doctors].find(
       (doctor: { role: string }) => doctor.role === 'refuerzo',
     );
@@ -352,8 +360,8 @@ describe('Exportación del cuadrante a Excel', () => {
     const workbook = await cargarLibro(exportacion.rawPayload);
     const cuadrante = workbook.getWorksheet('Cuadrante')!;
 
-    // 2027-01-09 es sábado.
-    const sabado = filaDeFecha(cuadrante, '2027-01-09');
+    // 2027-02-06 es sábado.
+    const sabado = filaDeFecha(cuadrante, '2027-02-06');
     expect(sabado.getCell(3).value).toBe('Sábado');
     expect(sabado.getCell(5).value).toBe('09:00–09:00+1');
     expect(sabado.getCell(6).value).toBe(24);
@@ -587,6 +595,11 @@ describe('Exportación del cuadrante a Excel', () => {
         expect((workbook.getWorksheet(`Meses ${tipo}`)!.getRow(1).values as unknown[]).slice(1)).toEqual(
           CABECERA_MESES,
         );
+        // Los meses de cada profesional van de febrero a enero, como el periodo.
+        const mesesPrimerProfesional = meses
+          .filter((fila) => fila['Profesional'] === rota.stats.doctors[0].doctor_name)
+          .map((fila) => fila['Mes']);
+        expect(mesesPrimerProfesional).toEqual(['Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic', 'Ene']);
       }
     });
   });
@@ -639,31 +652,34 @@ describe('Exportación del cuadrante a Excel', () => {
     });
   });
 
-  describe('semanas de 2027 (empieza en viernes)', () => {
-    it('la semana 1 va del 01/01 al 03/01 y la 2 del 04/01 al 10/01', async () => {
-      const generacion = await app.inject({
-        method: 'POST',
-        url: '/api/v1/rota/generate',
-        payload: { year: 2027, ac_pool: AC_POOL_4, ap_pool: AP_POOL_17 },
-      });
-      expect(generacion.statusCode).toBe(201);
+  describe('semanas del periodo 2026-2027 (empieza en domingo)', () => {
+    it('la semana 1 es sólo el 01/02, la 2 va del 02/02 al 08/02 y la última termina el 31/01', async () => {
+      await generar();
 
-      const exportacion = await app.inject({ method: 'GET', url: '/api/v1/rota/2027/export' });
-      const workbook = await cargarLibro(exportacion.rawPayload);
+      const workbook = await cargarLibro((await exportar()).rawPayload);
       const semanas = workbook.getWorksheet('Semanas AC')!;
 
       const primerMedico = semanas.getRow(2).getCell(1).value;
-      const filaSemana1 = [...Array(semanas.rowCount - 1)]
+      const filasMedico = [...Array(semanas.rowCount - 1)]
         .map((_, indice) => semanas.getRow(indice + 2))
-        .find((fila) => fila.getCell(1).value === primerMedico && fila.getCell(2).value === 1)!;
-      const filaSemana2 = [...Array(semanas.rowCount - 1)]
-        .map((_, indice) => semanas.getRow(indice + 2))
-        .find((fila) => fila.getCell(1).value === primerMedico && fila.getCell(2).value === 2)!;
+        .filter((fila) => fila.getCell(1).value === primerMedico);
+      const fecha = (valor: unknown) => (valor as Date).toISOString().slice(0, 10);
 
-      expect((filaSemana1.getCell(3).value as Date).toISOString()).toBe('2027-01-01T00:00:00.000Z');
-      expect((filaSemana1.getCell(4).value as Date).toISOString()).toBe('2027-01-03T00:00:00.000Z');
-      expect((filaSemana2.getCell(3).value as Date).toISOString()).toBe('2027-01-04T00:00:00.000Z');
-      expect((filaSemana2.getCell(4).value as Date).toISOString()).toBe('2027-01-10T00:00:00.000Z');
+      expect(filasMedico.map((fila) => fila.getCell(2).value)).toEqual(Array.from({ length: 53 }, (_, i) => i + 1));
+      expect(fecha(filasMedico[0].getCell(3).value)).toBe('2026-02-01');
+      expect(fecha(filasMedico[0].getCell(4).value)).toBe('2026-02-01');
+      expect(fecha(filasMedico[1].getCell(3).value)).toBe('2026-02-02');
+      expect(fecha(filasMedico[1].getCell(4).value)).toBe('2026-02-08');
+      expect(fecha(filasMedico[52].getCell(3).value)).toBe('2027-01-25');
+      expect(fecha(filasMedico[52].getCell(4).value)).toBe('2027-01-31');
+
+      // «Días» numera las semanas igual: el 1 de febrero es la semana 1 y el 31 de enero, la 53.
+      const dias = filasObjeto(workbook.getWorksheet('Días AC')!);
+      const semanaDe = (iso: string) =>
+        dias.find((fila) => (fila['Fecha'] as Date).toISOString().slice(0, 10) === iso)!['Semana'];
+      expect(semanaDe('2026-02-01')).toBe(1);
+      expect(semanaDe('2026-02-02')).toBe(2);
+      expect(semanaDe('2027-01-31')).toBe(53);
     });
   });
 });

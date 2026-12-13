@@ -9,20 +9,20 @@ export interface PreviousAssignment {
   role: ShiftRole;
 }
 
-/** Cuadrante del año anterior del mismo tipo y equipo. */
-export interface PreviousYearRota {
+/** Cuadrante del periodo anterior del mismo tipo y equipo. */
+export interface PreviousPeriodRota {
   poolOrder: DoctorInput[];
   assignments: PreviousAssignment[]; // ordenadas por fecha y, dentro del día, por id
 }
 
-/** Lo necesario para continuar los cuadrantes del año anterior. */
-export interface PreviousYear {
-  days: DayInfo[]; // classifyYear(Y-1, festivos de Y-1)
-  ac?: PreviousYearRota;
-  ap?: PreviousYearRota;
+/** Lo necesario para continuar los cuadrantes del periodo anterior. */
+export interface PreviousPeriod {
+  days: DayInfo[]; // classifyPeriod(Y-1, festivos del periodo Y-1)
+  ac?: PreviousPeriodRota;
+  ap?: PreviousPeriodRota;
 }
 
-/** Punto de partida de las ruedas que continúa el año anterior. */
+/** Punto de partida de las ruedas que continúa el periodo anterior. */
 export interface WheelContinuation {
   /** Arranque de la rueda única de guardias. */
   guardia?: number;
@@ -34,7 +34,7 @@ export interface WheelContinuation {
 
 /**
  * Puntero (posición en el grupo actual, en el orden de la petición) que sigue al último
- * médico de una rueda en el año anterior: el siguiente a él si sigue en el grupo; si se
+ * médico de una rueda en el periodo anterior: el siguiente a él si sigue en el grupo; si se
  * fue, el siguiente superviviente tras él en el orden de entonces (circular). `undefined`
  * si no estaba ni está: esa rueda arranca por defecto.
  */
@@ -63,7 +63,7 @@ function nextPointer(
 }
 
 /**
- * Calcula desde dónde arranca cada rueda al continuar el cuadrante del año anterior:
+ * Calcula desde dónde arranca cada rueda al continuar el cuadrante del periodo anterior:
  * el médico siguiente al último que hizo un turno de esa rueda. Los días se
  * reclasifican con `previousDays` (las filas guardadas no saben qué día era festivo
  * oficial). `previous.assignments` debe venir ordenada por fecha y, dentro del día, por id.
@@ -71,7 +71,7 @@ function nextPointer(
  */
 export function buildWheelContinuation(
   rotaType: RotaType,
-  previous: PreviousYearRota,
+  previous: PreviousPeriodRota,
   previousDays: DayInfo[],
   pool: DoctorInput[],
 ): WheelContinuation | undefined {
@@ -116,8 +116,8 @@ export function buildWheelContinuation(
   }
 
   // Un día AC sin guardia AC es un hueco (el AC del turno estaba de vacaciones y la cubrió AP),
-  // y en el año la rueda AC avanza en cada hueco: los del final del año también cuentan.
-  // Un cuadrante sin huecos (anterior a la cobertura AP) siempre tiene guardia el 31.
+  // y en el periodo la rueda AC avanza en cada hueco: los del final del periodo también cuentan.
+  // Un cuadrante sin huecos (anterior a la cobertura AP) siempre tiene guardia el último día.
   const trailingGaps =
     rotaType === 'AC'
       ? previousDays.filter((day) => compareIsoDates(toIsoDate(day.date), lastGuardiaDate) > 0).length

@@ -83,6 +83,11 @@ describe('HTTP contract', () => {
     expect(ac.schedule[0].shift_end).toMatch(/^\d{2}:\d{2}\+1$/);
     expect(ac.schedule).toHaveLength(365);
     expect(ap.schedule).toHaveLength(365);
+    // El periodo 2026-2027 va del 1 de febrero de 2026 al 31 de enero de 2027.
+    for (const rota of [ac, ap]) {
+      expect(rota.schedule[0].date).toBe('2026-02-01');
+      expect(rota.schedule[rota.schedule.length - 1].date).toBe('2027-01-31');
+    }
     expect(ac.stats.doctors).toHaveLength(4);
     expect(ap.stats.doctors).toHaveLength(AP_POOL_17.length);
     expect(ac.warnings).toEqual([]);
@@ -123,9 +128,9 @@ describe('HTTP contract', () => {
       expect(refuerzos).toBeLessThanOrEqual(2);
     }
 
-    // Festivos especiales (aunque la API simulada no traiga el 24 ni el 31) y el domingo 16-08,
-    // segundo festivo tras el sábado 15-08: dos refuerzos.
-    for (const date of ['2026-01-01', '2026-01-06', '2026-08-16', '2026-12-24', '2026-12-25', '2026-12-31']) {
+    // Festivos especiales del periodo (aunque la API simulada no traiga el 24 ni el 31) y el
+    // domingo 16-08, segundo festivo tras el sábado 15-08: dos refuerzos.
+    for (const date of ['2026-08-16', '2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01', '2027-01-06']) {
       const refuerzos =
         withRole(acDays.get(date), 'refuerzo').length + withRole(apDays.get(date), 'refuerzo').length;
       expect(refuerzos).toBe(2);
@@ -242,7 +247,7 @@ describe('HTTP contract', () => {
     }
   });
 
-  it('borra los cuadrantes AC y AP del año y conserva los festivos manuales', async () => {
+  it('borra los cuadrantes AC y AP del periodo y conserva los festivos manuales', async () => {
     expect((await generate()).statusCode).toBe(201);
     const manual = await app.inject({
       method: 'POST',
@@ -265,10 +270,10 @@ describe('HTTP contract', () => {
     expect((await generate()).statusCode).toBe(201);
   });
 
-  it('devuelve 404 en español al borrar un año sin cuadrantes', async () => {
+  it('devuelve 404 en español al borrar un periodo sin cuadrantes', async () => {
     const response = await app.inject({ method: 'DELETE', url: '/api/v1/rota/2035' });
     expect(response.statusCode).toBe(404);
-    expect(response.json().message).toBe('No se ha encontrado ningún cuadrante para el año 2035');
+    expect(response.json().message).toBe('No se ha encontrado ningún cuadrante para el periodo 2035-2036');
   });
 
   it('sustituir conserva el papel de la asignación', async () => {
@@ -428,7 +433,7 @@ describe('HTTP contract', () => {
     const missingRota = await app.inject({
       method: 'POST',
       url: '/api/v1/rota/2035/AC/add',
-      payload: { date: '2035-01-01', doctor_id: extraDoctor!.id },
+      payload: { date: '2035-02-01', doctor_id: extraDoctor!.id },
     });
     expect(missingRota.statusCode).toBe(404);
 
@@ -450,19 +455,122 @@ describe('HTTP contract', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/v1/rota/2035/AC/add',
-      payload: { date: '2035-01-02', doctor_id: 'doc-1' },
+      payload: { date: '2035-02-02', doctor_id: 'doc-1' },
     });
 
     expect(response.statusCode).toBe(502);
     expect(response.json().message).toBe('No se han podido obtener los festivos de 2035: sin red');
   });
 
-  it('cuenta el 31 de diciembre anterior, ahora siempre festivo especial, para el 1 de enero', async () => {
+  it('el 1 de enero va tras el 31 de diciembre festivo especial del mismo periodo: dos refuerzos', async () => {
     const [ac, ap] = (await generate()).json();
     const refuerzos =
-      withRole(byDate(ac.schedule).get('2026-01-01'), 'refuerzo').length +
-      withRole(byDate(ap.schedule).get('2026-01-01'), 'refuerzo').length;
+      withRole(byDate(ac.schedule).get('2027-01-01'), 'refuerzo').length +
+      withRole(byDate(ap.schedule).get('2027-01-01'), 'refuerzo').length;
     expect(refuerzos).toBe(2);
+  });
+
+  describe('festivos del periodo', () => {
+    const requestedYears = () =>
+      fetchSpy.mock.calls.map(([url]) => String(url).match(/PublicHolidays\/(\d{4})\//)?.[1]);
+
+    it('la generación carga los festivos de los dos años naturales del periodo', async () => {
+      expect((await generate()).statusCode).toBe(201);
+      expect(requestedYears()).toEqual(expect.arrayContaining(['2026', '2027']));
+
+      // Ya está en caché: consultarlo no vuelve a llamar a la API externa.
+      const fetchesBefore = fetchSpy.mock.calls.length;
+      const nextYear = await app.inject({ method: 'GET', url: '/api/v1/holidays/2027' });
+      expect(nextYear.statusCode).toBe(200);
+      expect(nextYear.json().holidays.map((holiday: { date: string }) => holiday.date)).toContain('2027-01-06');
+      expect(fetchSpy.mock.calls.length).toBe(fetchesBefore);
+    });
+
+    it('responde 502 en español citando el periodo si no puede obtener sus festivos al generar', async () => {
+      fetchSpy.mockRejectedValue(new Error('sin red'));
+
+      const response = await generate();
+
+      expect(response.statusCode).toBe(502);
+      expect(response.json().message).toBe('No se han podido obtener los festivos del periodo 2026-2027: sin red');
+    });
+
+    it('GET /rota/:year asegura los festivos de Y e Y+1 aunque no haya cuadrante', async () => {
+      const response = await app.inject({ method: 'GET', url: '/api/v1/rota/2030' });
+      expect(response.statusCode).toBe(404);
+      expect(response.json().message).toBe('No se ha encontrado ningún cuadrante para el periodo 2030-2031');
+      expect(requestedYears()).toEqual(expect.arrayContaining(['2030', '2031']));
+
+      const byType = await app.inject({ method: 'GET', url: '/api/v1/rota/2032/AC' });
+      expect(byType.statusCode).toBe(404);
+      expect(byType.json().message).toBe('No se ha encontrado ningún cuadrante AC para el periodo 2032-2033');
+      expect(requestedYears()).toEqual(expect.arrayContaining(['2032', '2033']));
+    });
+  });
+
+  describe('fechas de añadir y sustituir', () => {
+    it('rechaza con 400 una fecha fuera del periodo del cuadrante', async () => {
+      const [ac] = (await generate()).json();
+      const [guardia] = withRole(ac.schedule[0], 'guardia');
+      const other = AC_POOL_4.find((doctor) => doctor.id !== guardia.doctor_id)!;
+
+      for (const date of ['2026-01-31', '2027-02-01']) {
+        const message = `La fecha ${date} está fuera del periodo del cuadrante (2026-2027).`;
+        const addition = await app.inject({
+          method: 'POST',
+          url: '/api/v1/rota/2026/AC/add',
+          payload: { date, doctor_id: other.id },
+        });
+        expect(addition.statusCode).toBe(400);
+        expect(addition.json().message).toBe(message);
+
+        const replacement = await app.inject({
+          method: 'PATCH',
+          url: '/api/v1/rota/2026/AC/replace',
+          payload: { date, old_doctor_id: guardia.doctor_id, new_doctor_id: other.id },
+        });
+        expect(replacement.statusCode).toBe(400);
+        expect(replacement.json().message).toBe(message);
+      }
+    });
+
+    it('acepta una fecha de enero de Y+1 y usa los festivos de Y+1 para el horario del refuerzo', async () => {
+      const [, ap] = (await generate()).json();
+      // Martes 12 de enero de 2027, marcado como festivo (del año natural 2027) tras generar.
+      const date = '2027-01-12';
+      const marked = await app.inject({
+        method: 'POST',
+        url: '/api/v1/holidays/2027',
+        payload: { date, name: 'Festivo Manual' },
+      });
+      expect(marked.statusCode).toBe(201);
+
+      const apDay = byDate(ap.schedule).get(date)!;
+      const extra = AP_POOL_17.find((doctor) => !apDay.doctors.some((ref) => ref.doctor_id === doctor.id))!;
+      const addition = await app.inject({
+        method: 'POST',
+        url: '/api/v1/rota/2026/AP/add',
+        payload: { date, doctor_id: extra.id },
+      });
+      expect(addition.statusCode).toBe(200);
+      expect(byDate(addition.json().schedule).get(date)!.doctors).toContainEqual(
+        expect.objectContaining({ doctor_id: extra.id, role: 'refuerzo', duration_hours: 12, shift_start: '10:00' }),
+      );
+
+      const [guardia] = withRole(apDay, 'guardia');
+      const substitute = AP_POOL_17.find(
+        (doctor) => doctor.id !== extra.id && !apDay.doctors.some((ref) => ref.doctor_id === doctor.id),
+      )!;
+      const replacement = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/rota/2026/AP/replace',
+        payload: { date, old_doctor_id: guardia.doctor_id, new_doctor_id: substitute.id },
+      });
+      expect(replacement.statusCode).toBe(200);
+      expect(withRole(byDate(replacement.json().schedule).get(date), 'guardia').map((ref) => ref.doctor_id)).toEqual([
+        substitute.id,
+      ]);
+    });
   });
 
   it('la guardia AP es de 17h laborable y 18h sábado, igual que la AC', async () => {
@@ -479,12 +587,12 @@ describe('HTTP contract', () => {
     expect(saturday.shift_end).toBe('09:00+1');
   });
 
-  describe('horarios 2027: guardia única AC/AP y refuerzos propios', () => {
-    it('un sábado de 2027 tiene guardias AC y AP de 24h y un refuerzo', async () => {
+  describe('horarios desde el periodo 2027-2028: guardia única AC/AP y refuerzos propios', () => {
+    it('un sábado del periodo 2027-2028 tiene guardias AC y AP de 24h y un refuerzo', async () => {
       const [ac, ap] = (await generate({ year: 2027 })).json();
-      // 2027-01-09 es sábado.
-      const acDay = byDate(ac.schedule).get('2027-01-09')!;
-      const apDay = byDate(ap.schedule).get('2027-01-09')!;
+      // 2027-02-06 es sábado.
+      const acDay = byDate(ac.schedule).get('2027-02-06')!;
+      const apDay = byDate(ap.schedule).get('2027-02-06')!;
 
       expect(acDay).toMatchObject({ duration_hours: 24, shift_start: '09:00', shift_end: '09:00+1' });
       expect(apDay).toMatchObject({ duration_hours: 24, shift_start: '09:00', shift_end: '09:00+1' });
@@ -497,8 +605,8 @@ describe('HTTP contract', () => {
       const [, ap] = (await generate({ year: 2027 })).json();
       const apDays = byDate(ap.schedule);
 
-      // 2027-01-08 es viernes (guardia AP de 18h desde 2027; el refuerzo sigue en 7h).
-      const friday = apDays.get('2027-01-08')!;
+      // 2027-02-05 es viernes (guardia AP de 18h desde 2027; el refuerzo sigue en 7h).
+      const friday = apDays.get('2027-02-05')!;
       const fridayExtra = AP_POOL_17.find(
         (doctor) => !friday.doctors.some((ref) => ref.doctor_id === doctor.id),
       )!;
@@ -511,9 +619,9 @@ describe('HTTP contract', () => {
       expect(fridayAddition.statusCode).toBe(200);
       expect(hoursOf(fridayAddition.json(), fridayExtra.id)).toBe(fridayHoursBefore + 7);
 
-      // 2027-01-09 es sábado (guardia AP de 24h desde 2027; el refuerzo sigue en 12h).
+      // 2027-02-06 es sábado (guardia AP de 24h desde 2027; el refuerzo sigue en 12h).
       // Profesional distinto del de arriba, para que su «antes» no arrastre el refuerzo del viernes.
-      const saturday = apDays.get('2027-01-09')!;
+      const saturday = apDays.get('2027-02-06')!;
       const saturdayExtra = AP_POOL_17.find(
         (doctor) => doctor.id !== fridayExtra.id && !saturday.doctors.some((ref) => ref.doctor_id === doctor.id),
       )!;
@@ -528,26 +636,28 @@ describe('HTTP contract', () => {
     });
   });
 
-  describe('continuidad con el año anterior', () => {
-    it('el año siguiente recibe el mismo grupo en el mismo orden y sigue las ruedas desde el 31 de diciembre', async () => {
+  describe('continuidad con el periodo anterior', () => {
+    it('el periodo siguiente recibe el mismo grupo en el mismo orden y sigue las ruedas desde el 31 de enero', async () => {
       const [firstAc, firstAp] = (await generate({ year: YEAR_2026 - 1 })).json();
       const [ac, ap] = (await generate()).json();
 
       expect(ac.doctor_order).toEqual(firstAc.doctor_order);
       expect(ap.doctor_order).toEqual(firstAp.doctor_order);
 
-      const lastGuardia = withRole(byDate(firstAc.schedule).get(`${YEAR_2026 - 1}-12-31`), 'guardia')[0].doctor_id;
+      const lastGuardia = withRole(byDate(firstAc.schedule).get(`${YEAR_2026}-01-31`), 'guardia')[0].doctor_id;
       const order: string[] = firstAc.doctor_order;
       const expected = order[(order.indexOf(lastGuardia) + 1) % order.length];
-      expect(withRole(byDate(ac.schedule).get('2026-01-01'), 'guardia').map((doctor) => doctor.doctor_id)).toEqual([
+      expect(withRole(byDate(ac.schedule).get('2026-02-01'), 'guardia').map((doctor) => doctor.doctor_id)).toEqual([
         expected,
       ]);
 
       for (const [previous, current] of [[firstAc, ac], [firstAp, ap]]) {
-        const worked = (byDate(previous.schedule).get(`${YEAR_2026 - 1}-12-31`)?.doctors ?? []).map(
+        const worked = (byDate(previous.schedule).get(`${YEAR_2026}-01-31`)?.doctors ?? []).map(
           (doctor) => doctor.doctor_id,
         );
-        const working = (byDate(current.schedule).get('2026-01-01')?.doctors ?? []).map((doctor) => doctor.doctor_id);
+        // Quien trabajó el 31 de enero (último día del periodo anterior) descansa el 1 de febrero.
+        expect(worked.length).toBeGreaterThan(0);
+        const working = (byDate(current.schedule).get('2026-02-01')?.doctors ?? []).map((doctor) => doctor.doctor_id);
         expect(working.filter((doctorId) => worked.includes(doctorId))).toEqual([]);
       }
     });

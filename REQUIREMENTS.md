@@ -2,7 +2,7 @@
 
 ## 1. Visión y alcance
 
-Aplicación para la planificación automática de guardias en hospitales españoles. Cubre dos rotas anuales: **AC** (Atención Continuada) y **AP** (Atención Primaria). El sistema asegura el cumplimiento de los límites horarios anuales, equidad entre profesionales y la cobertura mínima de personal por día.
+Aplicación para la planificación automática de guardias en hospitales españoles. Cubre dos rotas por periodo (del 1 de febrero al 31 de enero): **AC** (Atención Continuada) y **AP** (Atención Primaria). El sistema asegura el cumplimiento de los límites horarios de cada periodo, equidad entre profesionales y la cobertura mínima de personal por día.
 
 Esta es una Prueba de Concepto (PoC): sin autenticación, sin multi-ciudad, sin deshacer, sin diseño móvil ni CI/CD productivo.
 
@@ -42,9 +42,9 @@ Sin migración de datos: un cuadrante generado antes de un cambio de horario con
 
 ## 5. Restricciones (validadas por el algoritmo)
 
-1. **Límite anual por médico** (no bloqueante):
-   - AC: mínimo 1.620 h/año (135 h/mes × 12).
-   - AP: máximo 425 h/año (tope, no mínimo).
+1. **Límite por periodo y médico** (no bloqueante):
+   - AC: mínimo 1.620 h por periodo (135 h/mes × 12).
+   - AP: máximo 425 h por periodo (tope, no mínimo).
    - Si algún profesional incumple su límite (AC por debajo, AP por encima), el cuadrante se genera igualmente con un aviso y las estadísticas muestran la desviación de cada médico.
 2. **Día de descanso**: un médico de guardia el día D queda libre el D+1 dentro de la misma rota. Restricción suavizable en pools muy pequeños.
 3. **Grupos separados, generación conjunta**: un mismo médico no puede aparecer en ambas rotas. Los dos cuadrantes se generan juntos con una sola acción, porque los refuerzos que hace un AC se descuentan de los de AP.
@@ -52,7 +52,7 @@ Sin migración de datos: un cuadrante generado antes de un cambio de horario con
 
 ## 6. Equidad
 
-Las asignaciones se distribuyen equitativamente entre los profesionales del pool por tipo de día (laborable, sábado, festivo) y por horas totales acumuladas vs. objetivo personal anual. El puntero round-robin deslizante evita bloqueos sistemáticos en pools pequeños. Para detalles, ver `docs/ALGORITHM.md`.
+Las asignaciones se distribuyen equitativamente entre los profesionales del pool por tipo de día (laborable, sábado, festivo) y por horas totales acumuladas vs. objetivo personal del periodo. El puntero round-robin deslizante evita bloqueos sistemáticos en pools pequeños. Para detalles, ver `docs/ALGORITHM.md`.
 
 ## 7. Datos de entrada
 
@@ -81,11 +81,11 @@ Una sola petición genera los dos cuadrantes; cada grupo se asigna en el orden e
 
 ## 8. Datos de salida
 
-Se devuelve un calendario anual con:
+Se devuelve un calendario del periodo con:
 
 - Asignaciones primary por día (1 médico para AC, 1 ó 2 médicos para AP).
 - Estadísticas por médico: horas totales (desglosadas en horas de guardia y horas de refuerzo), horas vs. objetivo, número de turnos por tipo de día, horas mensuales.
-- Avisos (`warnings`): al generar, un aviso agregado si algún médico incumple su límite anual (cuántos médicos y cuántas horas faltan o sobran en total). En las consultas posteriores la lista va vacía; la desviación sigue en las estadísticas.
+- Avisos (`warnings`): al generar, un aviso agregado si algún médico incumple su límite del periodo (cuántos médicos y cuántas horas faltan o sobran en total). En las consultas posteriores la lista va vacía; la desviación sigue en las estadísticas.
 
 ## 9. Persistencia y consultas
 
@@ -103,9 +103,9 @@ El sistema consulta una API externa de festivos españoles (por defecto `https:/
 
 - **Stack**: NestJS 11, TypeScript, class-validator, TypeORM, MySQL.
 - **Endpoints principales**:
-  - `POST /api/v1/rota/generate` — genera a la vez los cuadrantes anuales AC y AP.
+  - `POST /api/v1/rota/generate` — genera a la vez los cuadrantes AC y AP del periodo.
   - `GET /api/v1/rota/:year/:rotaType` — consulta una rota (soporta filtro por `doctor_id`).
-  - `GET /api/v1/rota/:year` — devuelve las rotas (AC y AP) del año.
+  - `GET /api/v1/rota/:year` — devuelve las rotas (AC y AP) del periodo que empieza el 1 de febrero de `year`.
   - `PATCH /api/v1/rota/:year/:rotaType/replace` — reemplaza un profesional.
   - `GET /api/v1/holidays/:year` — festivos del año para la ciudad configurada.
 
@@ -114,12 +114,12 @@ El sistema consulta una API externa de festivos españoles (por defecto `https:/
 - **Stack**: Angular 19+, signals, Angular CDK (drag-and-drop).
 - **Layout** en dos columnas:
   - **Izquierda**: pool de médicos (cards arrastrables) con botones para añadir profesionales y generar/regenerar la rota. Se prepopula desde un archivo de configuración estática.
-  - **Derecha**: vista mensual del calendario con las asignaciones del año. Cada celda diaria muestra:
+  - **Derecha**: vista mensual del calendario con las asignaciones del periodo. Cada celda diaria muestra:
     - **AC**: 1 médico de guardia.
     - **AP**: 1 ó 2 médicos, cada uno prefijado con `R:` para reflejar su rol funcional de refuerzo del día.
   - **Panel oculto** con estadísticas por médico (horas, turnos, horas vs. objetivo).
 - **Botón Generar**:
-  - Si no hay rota para el año: "Generate Rota".
+  - Si no hay rota para el periodo: "Generate Rota".
   - Si ya existe: "Re-generate Rota" con diálogo de confirmación.
 
 ## 12. Exclusiones del alcance PoC

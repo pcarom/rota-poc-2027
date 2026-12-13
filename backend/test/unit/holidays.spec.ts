@@ -1,3 +1,4 @@
+import { toIsoDate } from '../../src/common/date.utils';
 import { DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../../src/scheduling/shift-config';
 import {
   CITY,
@@ -5,7 +6,13 @@ import {
   HOLIDAY_API_RESPONSE_WITH_REGIONS,
 } from '../helpers/fixtures';
 
-import { classifyDay, classifyYear, fetchHolidays, getHolidays } from '../../src/holidays/holidays.service';
+import {
+  classifyDay,
+  classifyPeriod,
+  fetchHolidays,
+  getHolidays,
+  getPeriodHolidays,
+} from '../../src/holidays/holidays.service';
 
 describe('Holiday service', () => {
   it('classifies holidays, Saturdays, Sundays, and weekdays correctly', () => {
@@ -44,12 +51,12 @@ describe('Holiday service', () => {
     expect(classifyDay(new Date('2026-12-26'), new Set(), DEFAULT_SHIFT_CONFIG).specialHoliday).toBeFalsy();
   });
 
-  it('desde 2027 la guardia sale de la configuración del equipo y un sábado festivo cuenta como festivo', () => {
+  it('desde el periodo 2027-2028 la guardia sale de la configuración del equipo y un sábado festivo cuenta como festivo', () => {
     const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
     config.friday.guardia = { start: '14:00', end: '10:00' };
     const saturdayHoliday = new Date('2027-05-01');
 
-    expect(classifyDay(new Date('2027-01-08'), new Set(), config)).toMatchObject({
+    expect(classifyDay(new Date('2027-02-05'), new Set(), config)).toMatchObject({
       dayType: 'weekday',
       durationHours: 20,
       shiftStart: '14:00',
@@ -59,16 +66,56 @@ describe('Holiday service', () => {
       dayType: 'holiday',
       durationHours: 23,
     });
-    expect(classifyDay(new Date('2027-01-09'), new Set(), config)).toMatchObject({ dayType: 'saturday', durationHours: 24 });
+    expect(classifyDay(new Date('2027-02-06'), new Set(), config)).toMatchObject({ dayType: 'saturday', durationHours: 24 });
   });
 
-  it('classifies an entire year into 365 days', () => {
-    const days = classifyYear(2026, new Set([new Date('2026-01-01'), new Date('2026-01-06')]), DEFAULT_SHIFT_CONFIG);
+  it('los horarios van por periodo: enero de 2027 (periodo 2026-2027) usa los antiguos; febrero de 2027, la configuración', () => {
+    const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
+    config.friday.guardia = { start: '14:00', end: '10:00' };
+
+    // Viernes 29 de enero y viernes 5 de febrero de 2027.
+    expect(classifyDay(new Date('2027-01-29'), new Set(), config)).toMatchObject({
+      dayType: 'weekday',
+      durationHours: 17,
+      shiftStart: '15:00',
+      shiftEnd: '08:00+1',
+    });
+    expect(classifyDay(new Date('2027-02-05'), new Set(), config)).toMatchObject({ durationHours: 20 });
+    // Sábado 30 de enero de 2027: 18h antiguas, no las 24h de la configuración por defecto.
+    expect(classifyDay(new Date('2027-01-30'), new Set(), DEFAULT_SHIFT_CONFIG)).toMatchObject({
+      dayType: 'saturday',
+      durationHours: 18,
+    });
+  });
+
+  it('classifyPeriod(2026) recorre del 1 de febrero de 2026 al 31 de enero de 2027: 365 días', () => {
+    const days = classifyPeriod(2026, new Set([new Date('2026-05-01')]), DEFAULT_SHIFT_CONFIG);
 
     expect(days).toHaveLength(365);
-    expect(days[0]).toMatchObject({ dayType: 'holiday', durationHours: 23 });
+    expect(toIsoDate(days[0].date)).toBe('2026-02-01');
+    expect(toIsoDate(days[days.length - 1].date)).toBe('2027-01-31');
+    expect(days[0]).toMatchObject({ dayType: 'holiday', durationHours: 23 }); // domingo
     expect(days[1]).toMatchObject({ dayType: 'weekday', durationHours: 17 });
-    expect(days[2]).toMatchObject({ dayType: 'saturday', durationHours: 18 });
+    expect(days[6]).toMatchObject({ dayType: 'saturday', durationHours: 18 });
+  });
+
+  it('classifyPeriod(2027) va del 2027-02-01 al 2028-01-31 (365 días); classifyPeriod(2028) incluye el 29 de febrero (366)', () => {
+    const days = classifyPeriod(2027, new Set(), DEFAULT_SHIFT_CONFIG);
+    expect(toIsoDate(days[0].date)).toBe('2027-02-01');
+    expect(toIsoDate(days[days.length - 1].date)).toBe('2028-01-31');
+    expect(days).toHaveLength(365);
+
+    const leap = classifyPeriod(2028, new Set(), DEFAULT_SHIFT_CONFIG);
+    expect(leap).toHaveLength(366);
+    expect(leap.map((day) => toIsoDate(day.date))).toContain('2028-02-29');
+  });
+
+  it('el periodo contiene los cinco festivos especiales: 24, 25 y 31 de diciembre de Y, 1 y 6 de enero de Y+1', () => {
+    const specials = classifyPeriod(2027, new Set(), DEFAULT_SHIFT_CONFIG)
+      .filter((day) => day.specialHoliday)
+      .map((day) => toIsoDate(day.date));
+
+    expect(specials).toEqual(['2027-12-24', '2027-12-25', '2027-12-31', '2028-01-01', '2028-01-06']);
   });
 
   it('keeps national and city-region holidays only', async () => {
@@ -111,6 +158,50 @@ describe('Holiday service', () => {
       '2026-01-01', '2026-01-06', '2026-12-24', '2026-12-25', '2026-12-31',
     ]);
     expect(holidays.find((holiday: { date: string }) => holiday.date === '2026-01-01')?.name).toBe('Ano Nuevo');
+  });
+
+  describe('getPeriodHolidays', () => {
+    const apiFor = (year: number) => [
+      { date: `${year}-01-06`, localName: 'Reyes', global: true, counties: null },
+      { date: `${year}-03-19`, localName: 'San José', global: true, counties: null },
+      { date: `${year}-10-12`, localName: 'Fiesta Nacional', global: true, counties: null },
+    ];
+
+    it('junta los festivos de Y desde el 1 de febrero y los de Y+1 hasta el 31 de enero', async () => {
+      const mockDb = createHolidayDbMock();
+      const fetcher = jest.fn(async (year: number) => apiFor(year));
+
+      const holidays = await getPeriodHolidays(2027, CITY, mockDb.repository, fetcher);
+
+      expect(fetcher.mock.calls.map(([year]) => year).sort()).toEqual([2027, 2028]);
+      expect(holidays.map((holiday) => holiday.date)).toEqual([
+        '2027-03-19',
+        '2027-10-12',
+        '2027-12-24',
+        '2027-12-25',
+        '2027-12-31',
+        '2028-01-01',
+        '2028-01-06',
+      ]);
+    });
+
+    it('ignora lo que no cae en el mes que le toca a cada año natural', async () => {
+      const mockDb = createHolidayDbMock();
+      // Una API que devolviera fechas de otro año no mete festivos fuera de su parte del periodo.
+      const fetcher = jest.fn(async () => apiFor(2027));
+
+      const holidays = await getPeriodHolidays(2027, CITY, mockDb.repository, fetcher);
+
+      expect(holidays.map((holiday) => holiday.date)).toEqual([
+        '2027-03-19',
+        '2027-10-12',
+        '2027-12-24',
+        '2027-12-25',
+        '2027-12-31',
+        '2028-01-01',
+        '2028-01-06',
+      ]);
+    });
   });
 
   it('reads cached holidays before hitting the external API again', async () => {

@@ -11,6 +11,7 @@ import {
   SHIFTS_2027_FROM_YEAR,
   guardiaShiftDetails,
   refuerzoShiftDetails,
+  usesShifts2027,
 } from '../../src/scheduling/shifts';
 
 function shiftDay(iso: string, options: { holiday?: boolean; special?: boolean } = {}): ShiftDay {
@@ -33,13 +34,25 @@ describe('SHIFTS_2027_FROM_YEAR', () => {
   });
 });
 
+describe('usesShifts2027 (por periodo)', () => {
+  it('el periodo 2026-2027 usa los horarios antiguos en todos sus días, también en enero de 2027', () => {
+    expect(usesShifts2027(fromIsoDate('2026-02-01'))).toBe(false);
+    expect(usesShifts2027(fromIsoDate('2027-01-31'))).toBe(false);
+  });
+
+  it('desde el periodo 2027-2028, la configuración del equipo', () => {
+    expect(usesShifts2027(fromIsoDate('2027-02-01'))).toBe(true);
+    expect(usesShifts2027(fromIsoDate('2028-01-31'))).toBe(true);
+  });
+});
+
 describe('dayCategory', () => {
   it.each([
-    ['2027-01-04', {}, 'weekday'],
-    ['2027-01-07', {}, 'weekday'],
-    ['2027-01-08', {}, 'friday'],
-    ['2027-01-09', {}, 'saturday'],
-    ['2027-01-10', {}, 'sunday'],
+    ['2027-02-01', {}, 'weekday'],
+    ['2027-02-04', {}, 'weekday'],
+    ['2027-02-05', {}, 'friday'],
+    ['2027-02-06', {}, 'saturday'],
+    ['2027-02-07', {}, 'sunday'],
     ['2027-10-12', { holiday: true }, 'holiday'],
     ['2027-05-01', { holiday: true }, 'holiday'], // sábado festivo
     ['2027-08-15', { holiday: true }, 'holiday'], // domingo festivo
@@ -69,13 +82,13 @@ describe('shiftFromRange', () => {
   });
 });
 
-describe('guardiaShiftDetails (desde 2027, configuración por defecto)', () => {
+describe('guardiaShiftDetails (desde el periodo 2027-2028, configuración por defecto)', () => {
   it.each([
-    ['lunes', '2027-01-04', {}, HORARIO(17, '15:00', '08:00+1')],
-    ['jueves', '2027-01-07', {}, HORARIO(17, '15:00', '08:00+1')],
-    ['viernes', '2027-01-08', {}, HORARIO(18, '15:00', '09:00+1')],
-    ['sábado', '2027-01-09', {}, HORARIO(24, '09:00', '09:00+1')],
-    ['domingo', '2027-01-10', {}, HORARIO(23, '09:00', '08:00+1')],
+    ['lunes', '2027-02-01', {}, HORARIO(17, '15:00', '08:00+1')],
+    ['jueves', '2027-02-04', {}, HORARIO(17, '15:00', '08:00+1')],
+    ['viernes', '2027-02-05', {}, HORARIO(18, '15:00', '09:00+1')],
+    ['sábado', '2027-02-06', {}, HORARIO(24, '09:00', '09:00+1')],
+    ['domingo', '2027-02-07', {}, HORARIO(23, '09:00', '08:00+1')],
     ['festivo entre semana', '2027-10-12', { holiday: true }, HORARIO(23, '09:00', '08:00+1')],
     // 1 de mayo de 2027 es sábado y festivo: manda la categoría festivo, no sábado.
     ['sábado festivo', '2027-05-01', { holiday: true }, HORARIO(23, '09:00', '08:00+1')],
@@ -86,7 +99,13 @@ describe('guardiaShiftDetails (desde 2027, configuración por defecto)', () => {
   });
 });
 
-describe('guardiaShiftDetails (antes de 2027, sin cambios)', () => {
+describe('guardiaShiftDetails (antes del periodo 2027-2028, sin cambios)', () => {
+  it('un viernes de enero de 2027 (periodo 2026-2027) sigue en 17h e ignora la configuración', () => {
+    const config = customConfig();
+    config.friday.guardia = { start: '14:00', end: '10:00' };
+    expect(guardiaShiftDetails(shiftDay('2027-01-29'), config)).toEqual(HORARIO(17, '15:00', '08:00+1'));
+  });
+
   it('viernes laborable sigue en 17h', () => {
     expect(guardiaShiftDetails(shiftDay('2026-01-02'), DEFAULT_SHIFT_CONFIG)).toEqual(HORARIO(17, '15:00', '08:00+1'));
   });
@@ -106,11 +125,11 @@ describe('guardiaShiftDetails (antes de 2027, sin cambios)', () => {
   });
 });
 
-describe('refuerzoShiftDetails (desde 2027, configuración por defecto)', () => {
+describe('refuerzoShiftDetails (desde el periodo 2027-2028, configuración por defecto)', () => {
   it.each([
-    ['lunes a viernes', '2027-01-08', {}, HORARIO(7, '15:00', '22:00')],
-    ['sábado', '2027-01-09', {}, HORARIO(12, '10:00', '22:00')],
-    ['domingo', '2027-01-10', {}, HORARIO(12, '10:00', '22:00')],
+    ['lunes a viernes', '2027-02-05', {}, HORARIO(7, '15:00', '22:00')],
+    ['sábado', '2027-02-06', {}, HORARIO(12, '10:00', '22:00')],
+    ['domingo', '2027-02-07', {}, HORARIO(12, '10:00', '22:00')],
     ['festivo entre semana', '2027-10-12', { holiday: true }, HORARIO(12, '10:00', '22:00')],
     ['sábado festivo', '2027-05-01', { holiday: true }, HORARIO(12, '10:00', '22:00')],
     ['festivo especial', '2027-12-25', { special: true }, HORARIO(12, '10:00', '22:00')],
@@ -119,7 +138,11 @@ describe('refuerzoShiftDetails (desde 2027, configuración por defecto)', () => 
   });
 });
 
-describe('refuerzoShiftDetails (antes de 2027, sin cambios)', () => {
+describe('refuerzoShiftDetails (antes del periodo 2027-2028, sin cambios)', () => {
+  it('un sábado de enero de 2027 (periodo 2026-2027) sigue en 7h', () => {
+    expect(refuerzoShiftDetails(shiftDay('2027-01-30'), customConfig())).toEqual(HORARIO(7, '15:00', '22:00'));
+  });
+
   it('sábado sigue en 7h', () => {
     expect(refuerzoShiftDetails(shiftDay('2026-01-03'), DEFAULT_SHIFT_CONFIG)).toEqual(HORARIO(7, '15:00', '22:00'));
   });
@@ -142,22 +165,22 @@ function customConfig(): ShiftConfig {
   return config;
 }
 
-describe('configuración personalizada (desde 2027)', () => {
+describe('configuración personalizada (desde el periodo 2027-2028)', () => {
   it('el refuerzo de sábado de 09:00 a 15:00 dura 6h', () => {
-    expect(refuerzoShiftDetails(shiftDay('2027-01-09'), customConfig())).toEqual(HORARIO(6, '09:00', '15:00'));
+    expect(refuerzoShiftDetails(shiftDay('2027-02-06'), customConfig())).toEqual(HORARIO(6, '09:00', '15:00'));
   });
 
   it('el refuerzo de sábado de 09:00 a 22:00 dura 13h', () => {
     const config = customConfig();
     config.saturday.refuerzo = { start: '09:00', end: '22:00' };
-    expect(refuerzoShiftDetails(shiftDay('2027-01-09'), config)).toEqual(HORARIO(13, '09:00', '22:00'));
+    expect(refuerzoShiftDetails(shiftDay('2027-02-06'), config)).toEqual(HORARIO(13, '09:00', '22:00'));
   });
 
   it('la guardia sale de la configuración de la categoría', () => {
-    expect(guardiaShiftDetails(shiftDay('2027-01-09'), customConfig())).toEqual(HORARIO(12, '08:00', '20:00'));
+    expect(guardiaShiftDetails(shiftDay('2027-02-06'), customConfig())).toEqual(HORARIO(12, '08:00', '20:00'));
   });
 
   it('cambiar el sábado no toca el viernes', () => {
-    expect(refuerzoShiftDetails(shiftDay('2027-01-08'), customConfig())).toEqual(HORARIO(7, '15:00', '22:00'));
+    expect(refuerzoShiftDetails(shiftDay('2027-02-05'), customConfig())).toEqual(HORARIO(7, '15:00', '22:00'));
   });
 });

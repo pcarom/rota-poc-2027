@@ -9,7 +9,7 @@ import {
 } from '../helpers/fixtures';
 
 import { InfeasiblePoolError, generateRota, generateRotas } from '../../src/scheduling/assignment.service';
-import { classifyYear } from '../../src/holidays/holidays.service';
+import { classifyPeriod } from '../../src/holidays/holidays.service';
 import { DayInfo, DoctorInput } from '../../src/scheduling/scheduling.types';
 import { addDays, toIsoDate } from '../../src/common/date.utils';
 import {
@@ -218,10 +218,10 @@ describe('Rueda única de guardias', () => {
     });
   });
 
-  describe('integrado en generateRotas (2026)', () => {
-    const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  describe('integrado en generateRotas (periodo 2026-2027)', () => {
+    const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
 
-    it('la guardia AC recorre el grupo en el orden recibido, en una sola rueda todo el año', () => {
+    it('la guardia AC recorre el grupo en el orden recibido, en una sola rueda todo el periodo', () => {
       const { ac } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, DEFAULT_SHIFT_CONFIG);
 
       const guardias = ac.schedule.map(
@@ -231,7 +231,7 @@ describe('Rueda única de guardias', () => {
       expect(guardias).toEqual(guardias.map((_, i) => order[i % order.length]));
     });
 
-    it('la guardia AP reparte el año con diferencia máxima de 1 entre profesionales y respeta el descanso', () => {
+    it('la guardia AP reparte el periodo con diferencia máxima de 1 entre profesionales y respeta el descanso', () => {
       const { ap } = generateRotas(
         YEAR_2026,
         AC_POOL_4,
@@ -282,7 +282,7 @@ describe('Corrección de la resonancia semanal con 5 profesionales (rueda de ref
   });
 
   it.each([4, 17])('con %i profesionales el cuadrante es idéntico con o sin la corrección', (n) => {
-    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
     const input = {
       pool: poolOf(n),
       days: yearDays,
@@ -326,7 +326,7 @@ describe('Refuerzos y descanso en la rueda única', () => {
 });
 
 describe('Rueda única integrada en generateRota', () => {
-  const classifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const classifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
 
   it('mantiene estadísticas, avisos y descanso con un grupo AP', () => {
     const rota = generateRota(YEAR_2026, 'AP', AP_POOL_12, classifications, DEFAULT_SHIFT_CONFIG);
@@ -349,7 +349,7 @@ describe('Rueda única integrada en generateRota', () => {
   });
 });
 
-describe('Rueda única con continuación del año anterior', () => {
+describe('Rueda única con continuación del periodo anterior', () => {
   const base = { refuerzo: {}, restingOnFirstDay: [] as string[] };
 
   it('la rueda de guardias arranca en guardia', () => {
@@ -413,7 +413,7 @@ describe('Vacaciones en la rueda única', () => {
     new Map(Object.entries(entries).map(([doctorId, dates]) => [doctorId, new Set(dates)]));
 
   it('sin vacaciones, o con vacaciones que no tocan a nadie del grupo ni a sus días, el resultado es idéntico', () => {
-    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
     const unrelated = vacationsOf({ X99: daysFrom('2026-03-01', 30), M0: daysFrom('2025-12-01', 31) });
     const optionsList = [{}, { breakWeeklyResonance: false }, { breakLapResonance: false }];
 
@@ -445,13 +445,13 @@ describe('Vacaciones en la rueda única', () => {
   });
 
   it('nadie hace guardia ni refuerzo en sus días de vacaciones, y el día se cubre igual si hay disponibles', () => {
-    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
     const pool = poolOf(8);
     // Cada profesional, 15 días en un mes distinto; M0 y M1 coinciden en agosto.
     const vacations = vacationsOf({
       M0: daysFrom('2026-08-03', 15),
       M1: daysFrom('2026-08-10', 15),
-      M2: daysFrom('2026-01-01', 15),
+      M2: daysFrom('2027-01-04', 15),
       M3: daysFrom('2026-03-20', 15),
       M4: daysFrom('2026-05-11', 15),
       M5: daysFrom('2026-07-01', 15),
@@ -579,7 +579,7 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
   const gap = { vacationGuardiaGap: true };
 
   it('sin vacaciones, o con vacaciones que no tocan a nadie del grupo, el resultado es idéntico al de siempre', () => {
-    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
     const unrelated = vacationsOf({ X99: daysFrom('2026-03-01', 30), M0: daysFrom('2025-12-01', 31) });
     for (const n of [2, 4, 5, 7, 8, 14]) {
       const inputs = [
@@ -614,12 +614,12 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
     expect(result).toEqual([['M0'], [], ['M2'], ['M3'], ['M4'], ['M0'], ['M1'], ['M2'], ['M3'], ['M4'], ['M0'], ['M1']]);
   });
 
-  it('todo el año, con varios AC de vacaciones, cada uno conserva exactamente los días de guardia que tendría sin ellas', () => {
-    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  it('todo el periodo, con varios AC de vacaciones, cada uno conserva exactamente los días de guardia que tendría sin ellas', () => {
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
     for (const n of [4, 5, 7]) {
       const pool = poolOf(n);
       const vacations = vacationsOf(
-        Object.fromEntries(pool.map((doctor, index) => [doctor.id, daysFrom(addDays('2026-01-20', index * 45), 21)])),
+        Object.fromEntries(pool.map((doctor, index) => [doctor.id, daysFrom(addDays('2026-02-20', index * 45), 21)])),
       );
       const input = { pool, days: yearDays, requiredByDay: yearDays.map(() => 1) };
       const plain = ids(assignSingleWheel(input));
