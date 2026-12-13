@@ -404,3 +404,283 @@ describe('Rueda única con continuación del año anterior', () => {
     expect(ids(assignSingleWheel(input))).toEqual([['M0', 'M2']]); // por defecto: 0 + ⌊4/2⌋ = 2
   });
 });
+
+describe('Vacaciones en la rueda única', () => {
+  // Fechas ISO consecutivas desde `startIso`, ambos extremos incluidos.
+  const daysFrom = (startIso: string, count: number): string[] =>
+    Array.from({ length: count }, (_, i) => addDays(startIso, i));
+  const vacationsOf = (entries: Record<string, string[]>): Map<string, Set<string>> =>
+    new Map(Object.entries(entries).map(([doctorId, dates]) => [doctorId, new Set(dates)]));
+
+  it('sin vacaciones, o con vacaciones que no tocan a nadie del grupo ni a sus días, el resultado es idéntico', () => {
+    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const unrelated = vacationsOf({ X99: daysFrom('2026-03-01', 30), M0: daysFrom('2025-12-01', 31) });
+    const optionsList = [{}, { breakWeeklyResonance: false }, { breakLapResonance: false }];
+
+    for (const n of [4, 5, 7, 8, 17]) {
+      const inputs = [
+        { pool: poolOf(n), days: yearDays, requiredByDay: yearDays.map(() => 1) },
+        {
+          pool: poolOf(n),
+          days: yearDays,
+          requiredByDay: yearDays.map((day) => (day.specialHoliday ? 3 : 2)),
+          refuerzosByDay: yearDays.map((day) => (day.specialHoliday ? 2 : 1)),
+        },
+        {
+          pool: poolOf(n),
+          days: yearDays,
+          requiredByDay: yearDays.map(() => 2),
+          refuerzosByDay: yearDays.map(() => 1),
+          continuation: { guardia: 2, refuerzo: { weekday: 1, holiday: 0 }, restingOnFirstDay: ['M1'] },
+        },
+      ];
+      for (const input of inputs) {
+        for (const options of optionsList) {
+          const expected = assignSingleWheel(input, options);
+          expect(assignSingleWheel({ ...input, vacations: new Map() }, options)).toEqual(expected);
+          expect(assignSingleWheel({ ...input, vacations: unrelated }, options)).toEqual(expected);
+        }
+      }
+    }
+  });
+
+  it('nadie hace guardia ni refuerzo en sus días de vacaciones, y el día se cubre igual si hay disponibles', () => {
+    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const pool = poolOf(8);
+    // Cada profesional, 15 días en un mes distinto; M0 y M1 coinciden en agosto.
+    const vacations = vacationsOf({
+      M0: daysFrom('2026-08-03', 15),
+      M1: daysFrom('2026-08-10', 15),
+      M2: daysFrom('2026-01-01', 15),
+      M3: daysFrom('2026-03-20', 15),
+      M4: daysFrom('2026-05-11', 15),
+      M5: daysFrom('2026-07-01', 15),
+      M6: daysFrom('2026-10-26', 15),
+      M7: daysFrom('2026-12-20', 12),
+    });
+    const requiredByDay = yearDays.map((day) => (day.specialHoliday ? 3 : 2));
+    const result = assignSingleWheel({
+      pool,
+      days: yearDays,
+      requiredByDay,
+      refuerzosByDay: yearDays.map((day) => (day.specialHoliday ? 2 : 1)),
+      vacations,
+    });
+
+    for (const [index, day] of yearDays.entries()) {
+      const date = toIsoDate(day.date);
+      expect(result[index]).toHaveLength(requiredByDay[index]);
+      for (const doctor of result[index]) {
+        expect(vacations.get(doctor.id)?.has(date) ?? false).toBe(false);
+      }
+    }
+  });
+
+  it('el salto por vacaciones no genera deuda: sus turnos pasan a los siguientes y a la vuelta ocupa su sitio natural', () => {
+    // 5 profesionales, sólo guardias, sin festivos. M1 de vacaciones del 3 al 7 de febrero.
+    // Sin deuda, a la vuelta M1 sale cada 5 días como los demás, no antes.
+    const days = range('2026-02-02', 31);
+    const result = ids(
+      assignSingleWheel({
+        pool: poolOf(5),
+        days,
+        requiredByDay: days.map(() => 1),
+        vacations: vacationsOf({ M1: daysFrom('2026-02-03', 5) }),
+      }),
+    ).map(([id]) => id);
+
+    expect(result.slice(0, 6)).toEqual(['M0', 'M2', 'M3', 'M4', 'M0', 'M2']);
+    expect(result.slice(6)).toEqual(result.slice(6).map((_, i) => `M${(i + 6 + 2) % 5}`));
+
+    // Del 8 de febrero en adelante (25 días), exactamente 5 guardias cada uno: M1 no recupera las perdidas.
+    const counts = new Map<string, number>();
+    for (const id of result.slice(6)) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    expect([...counts.values()]).toEqual([5, 5, 5, 5, 5]);
+  });
+
+  it('la deuda previa por descanso se conserva durante las vacaciones y se cobra a la vuelta', () => {
+    // 4 profesionales, guardia y refuerzo (como en «el refuerzo del día anterior hace saltar la
+    // guardia»): el lunes 12 M1 se salta con deuda. El martes 13 está de vacaciones, así que la
+    // deuda no se cobra (sin vacaciones habría salido de guardia); el miércoles 14 sí.
+    const days = range('2026-01-11', 4);
+    const result = ids(
+      assignSingleWheel({
+        pool: poolOf(4),
+        days,
+        requiredByDay: [2, 2, 2, 2],
+        refuerzosByDay: [1, 1, 1, 1],
+        vacations: vacationsOf({ M1: ['2026-01-13'] }),
+      }),
+    );
+
+    expect(result).toEqual([
+      ['M0', 'M1'],
+      ['M2', 'M3'],
+      ['M0', 'M2'],
+      ['M1', 'M3'],
+    ]);
+  });
+
+  it('el descanso blando no elige nunca a quien está de vacaciones', () => {
+    // Como «descanso blando» pero con M0 de vacaciones el día 2: se completa con M1 en vez de M0.
+    const days = range('2026-01-05', 2);
+    const result = ids(
+      assignSingleWheel({
+        pool: poolOf(3),
+        days,
+        requiredByDay: [2, 2],
+        vacations: vacationsOf({ M0: ['2026-01-06'] }),
+      }),
+    );
+    expect(result).toEqual([
+      ['M0', 'M1'],
+      ['M2', 'M1'],
+    ]);
+  });
+
+  it('si no hay disponibles para todos los huecos, cubre la guardia y deja sin cubrir el final del día, sin lanzar error', () => {
+    // Festivo con 2 refuerzos y 4 profesionales, M1 y M2 de vacaciones: guardia M0 y un solo refuerzo, M3.
+    const run = () =>
+      ids(
+        assignSingleWheel({
+          pool: poolOf(4),
+          days: range('2026-01-06', 1, ['2026-01-06']),
+          requiredByDay: [3],
+          refuerzosByDay: [2],
+          vacations: vacationsOf({ M1: ['2026-01-06'], M2: ['2026-01-06'] }),
+        }),
+      );
+    expect(run).not.toThrow();
+    expect(run()).toEqual([['M0', 'M3']]);
+  });
+
+  it('si todos están de vacaciones, el día queda vacío y las ruedas siguen al día siguiente donde estaban', () => {
+    const days = range('2026-01-12', 3);
+    const result = ids(
+      assignSingleWheel({
+        pool: poolOf(4),
+        days,
+        requiredByDay: [2, 2, 2],
+        refuerzosByDay: [1, 1, 1],
+        vacations: vacationsOf({ M0: ['2026-01-13'], M1: ['2026-01-13'], M2: ['2026-01-13'], M3: ['2026-01-13'] }),
+      }),
+    );
+    expect(result).toEqual([['M0', 'M2'], [], ['M1', 'M3']]);
+  });
+});
+
+describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
+  const daysFrom = (startIso: string, count: number): string[] =>
+    Array.from({ length: count }, (_, i) => addDays(startIso, i));
+  const vacationsOf = (entries: Record<string, string[]>): Map<string, Set<string>> =>
+    new Map(Object.entries(entries).map(([doctorId, dates]) => [doctorId, new Set(dates)]));
+  const gap = { vacationGuardiaGap: true };
+
+  it('sin vacaciones, o con vacaciones que no tocan a nadie del grupo, el resultado es idéntico al de siempre', () => {
+    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const unrelated = vacationsOf({ X99: daysFrom('2026-03-01', 30), M0: daysFrom('2025-12-01', 31) });
+    for (const n of [2, 4, 5, 7, 8, 14]) {
+      const inputs = [
+        { pool: poolOf(n), days: yearDays, requiredByDay: yearDays.map(() => 1) },
+        {
+          pool: poolOf(n),
+          days: yearDays,
+          requiredByDay: yearDays.map(() => 1),
+          continuation: { guardia: 1, refuerzo: {}, restingOnFirstDay: ['M1'] },
+        },
+      ];
+      for (const input of inputs) {
+        for (const options of [{}, { breakLapResonance: false }]) {
+          const expected = assignSingleWheel(input, options);
+          expect(assignSingleWheel(input, { ...options, ...gap })).toEqual(expected);
+          expect(assignSingleWheel({ ...input, vacations: unrelated }, { ...options, ...gap })).toEqual(expected);
+        }
+      }
+    }
+  });
+
+  it('si al AC del puntero le toca de vacaciones, el puntero avanza sin deuda y el día queda vacío', () => {
+    // Como «el salto por vacaciones no genera deuda», pero en modo hueco: los turnos de M1 en
+    // sus vacaciones quedan vacíos en lugar de pasar al siguiente.
+    const days = range('2026-02-02', 12);
+    const result = ids(
+      assignSingleWheel(
+        { pool: poolOf(5), days, requiredByDay: days.map(() => 1), vacations: vacationsOf({ M1: daysFrom('2026-02-03', 5) }) },
+        gap,
+      ),
+    );
+    expect(result).toEqual([['M0'], [], ['M2'], ['M3'], ['M4'], ['M0'], ['M1'], ['M2'], ['M3'], ['M4'], ['M0'], ['M1']]);
+  });
+
+  it('todo el año, con varios AC de vacaciones, cada uno conserva exactamente los días de guardia que tendría sin ellas', () => {
+    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    for (const n of [4, 5, 7]) {
+      const pool = poolOf(n);
+      const vacations = vacationsOf(
+        Object.fromEntries(pool.map((doctor, index) => [doctor.id, daysFrom(addDays('2026-01-20', index * 45), 21)])),
+      );
+      const input = { pool, days: yearDays, requiredByDay: yearDays.map(() => 1) };
+      const plain = ids(assignSingleWheel(input));
+      const withGaps = ids(assignSingleWheel({ ...input, vacations }, gap));
+
+      const expected = plain.map(([doctorId], index) =>
+        vacations.get(doctorId)?.has(toIsoDate(yearDays[index].date)) ? [] : [doctorId],
+      );
+      expect(withGaps).toEqual(expected);
+      expect(withGaps.some((day) => day.length === 0)).toBe(true);
+    }
+  });
+
+  it('primero se cobran las deudas pendientes libres: entonces no hay hueco aunque el del puntero esté de vacaciones', () => {
+    // M0 trabajó el día anterior al primer día: se salta con deuda y sale M1. El día 2 se cobra la
+    // deuda de M0 aunque M2 (puntero) esté de vacaciones. El día 3 no hay deuda y M2 sigue fuera: hueco.
+    const days = range('2026-01-12', 4);
+    const input = {
+      pool: poolOf(4),
+      days,
+      requiredByDay: days.map(() => 1),
+      continuation: { refuerzo: {}, restingOnFirstDay: ['M0'] },
+      vacations: vacationsOf({ M2: ['2026-01-13', '2026-01-14'] }),
+    };
+    expect(ids(assignSingleWheel(input, gap))).toEqual([['M1'], ['M0'], [], ['M3']]);
+    expect(ids(assignSingleWheel(input))).toEqual([['M1'], ['M0'], ['M3'], ['M0']]);
+  });
+
+  it('quien está de vacaciones y se alcanza tras un salto por descanso se salta sin deuda, sin hueco', () => {
+    // M0 (puntero) no ha descansado: deuda. M1, de vacaciones, no es el del puntero: se salta sin deuda.
+    const days = range('2026-01-12', 2);
+    const input = {
+      pool: poolOf(4),
+      days,
+      requiredByDay: [1, 1],
+      continuation: { refuerzo: {}, restingOnFirstDay: ['M0'] },
+      vacations: vacationsOf({ M1: ['2026-01-12'] }),
+    };
+    expect(ids(assignSingleWheel(input, gap))).toEqual([['M2'], ['M0']]);
+    expect(ids(assignSingleWheel(input, gap))).toEqual(ids(assignSingleWheel(input)));
+  });
+
+  it('también con el descanso blando: si nadie está libre y el del puntero está de vacaciones, hay hueco', () => {
+    // 2 profesionales: el día 2 M0 no ha descansado y M1 (puntero) está de vacaciones.
+    const days = range('2026-01-12', 3);
+    const input = { pool: poolOf(2), days, requiredByDay: [1, 1, 1], vacations: vacationsOf({ M1: ['2026-01-13'] }) };
+    expect(ids(assignSingleWheel(input, gap))).toEqual([['M0'], [], ['M0']]);
+    // Sin el modo hueco, el descanso blando repite a M0.
+    expect(ids(assignSingleWheel(input))).toEqual([['M0'], ['M0'], ['M1']]);
+  });
+
+  it('las ruedas de refuerzos no cambian: quien está de vacaciones en ellas se salta sin deuda, como siempre', () => {
+    // Refuerzo de laborables desde M2 (0 + ⌊4/2⌋), de vacaciones: sale M3.
+    const days = range('2026-01-12', 1);
+    const input = {
+      pool: poolOf(4),
+      days,
+      requiredByDay: [2],
+      refuerzosByDay: [1],
+      vacations: vacationsOf({ M2: ['2026-01-12'] }),
+    };
+    expect(ids(assignSingleWheel(input, gap))).toEqual([['M0', 'M3']]);
+  });
+});

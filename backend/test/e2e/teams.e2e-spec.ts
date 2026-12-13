@@ -11,6 +11,8 @@ const TEAM_DOCTORS = [
   { id: 'doc-021', name: 'Dr. Navarro', department: 'Urgencias', rota_type: 'AP' },
 ];
 
+const TEAM_DOCTORS_RESPONSE = TEAM_DOCTORS.map((doctor) => ({ ...doctor, vacations: [] }));
+
 type TeamBody = { id: number; name: string; doctors: unknown[]; shift_config: ShiftConfig };
 
 describe('Equipos', () => {
@@ -114,10 +116,106 @@ describe('Equipos', () => {
     expect(response.json()).toEqual({
       id: team.id,
       name: DEFAULT_TEAM_NAME,
-      doctors: TEAM_DOCTORS,
+      doctors: TEAM_DOCTORS_RESPONSE,
       shift_config: DEFAULT_SHIFT_CONFIG,
     });
-    expect((await listTeams())[0].doctors).toEqual(TEAM_DOCTORS);
+    expect((await listTeams())[0].doctors).toEqual(TEAM_DOCTORS_RESPONSE);
+  });
+
+  describe('vacaciones de los profesionales', () => {
+    const putDoctors = async (doctors: unknown) => {
+      const [team] = await listTeams();
+      return app.inject({ method: 'PUT', url: `/api/v1/teams/${team.id}/doctors`, payload: { doctors } });
+    };
+    const withVacations = (vacations: unknown) => [{ ...TEAM_DOCTORS[0], vacations }, TEAM_DOCTORS[1]];
+
+    it('guarda las vacaciones y las devuelve al guardar y al listar; sin vacaciones devuelve []', async () => {
+      const vacations = [
+        { start: '2027-03-01', end: '2027-03-05' },
+        { start: '2027-08-02', end: '2027-08-16' },
+      ];
+      const response = await putDoctors(withVacations(vacations));
+      expect(response.statusCode).toBe(200);
+      expect(response.json().doctors).toEqual([
+        { ...TEAM_DOCTORS[0], vacations },
+        { ...TEAM_DOCTORS[1], vacations: [] },
+      ]);
+      expect((await listTeams())[0].doctors).toEqual([
+        { ...TEAM_DOCTORS[0], vacations },
+        { ...TEAM_DOCTORS[1], vacations: [] },
+      ]);
+    });
+
+    it('ordena y fusiona los periodos solapados o contiguos', async () => {
+      const response = await putDoctors(
+        withVacations([
+          { start: '2027-08-10', end: '2027-08-20' },
+          { start: '2027-08-01', end: '2027-08-12' },
+          { start: '2027-08-21', end: '2027-08-22' },
+          { start: '2027-12-30', end: '2028-01-03' },
+        ]),
+      );
+      expect(response.statusCode).toBe(200);
+      expect(response.json().doctors[0].vacations).toEqual([
+        { start: '2027-08-01', end: '2027-08-22' },
+        { start: '2027-12-30', end: '2028-01-03' },
+      ]);
+    });
+
+    it('un profesional guardado sin vacaciones las devuelve como []', async () => {
+      const response = await putDoctors(TEAM_DOCTORS);
+      expect(response.json().doctors.every((doctor: { vacations: unknown }) => Array.isArray(doctor.vacations))).toBe(true);
+    });
+
+    it('rechaza fechas con formato incorrecto con el mensaje del DTO en español', async () => {
+      const badStart = await putDoctors(withVacations([{ start: '01-03-2027', end: '2027-03-05' }]));
+      expect(badStart.statusCode).toBe(400);
+      expect(badStart.json().message).toContain(
+        'doctors.0.vacations.0.la fecha de inicio de las vacaciones debe tener el formato AAAA-MM-DD',
+      );
+
+      const badEnd = await putDoctors(withVacations([{ start: '2027-03-01', end: 'mañana' }]));
+      expect(badEnd.statusCode).toBe(400);
+      expect(badEnd.json().message).toContain(
+        'doctors.0.vacations.0.la fecha de fin de las vacaciones debe tener el formato AAAA-MM-DD',
+      );
+
+      for (const shape of [[5], 'x']) {
+        const response = await putDoctors(withVacations(shape));
+        expect(response.statusCode).toBe(400);
+        const text = JSON.stringify(response.json().message);
+        expect(text).not.toMatch(/must be|either/);
+      }
+      const notObject = await putDoctors(withVacations([5]));
+      expect(notObject.json().message).toContain('doctors.0.vacations.cada periodo de vacaciones debe tener fecha de inicio y de fin');
+
+      const notList = await putDoctors(withVacations('agosto'));
+      expect(notList.statusCode).toBe(400);
+      expect(notList.json().message).toContain('doctors.0.las vacaciones del profesional deben ser una lista');
+    });
+
+    it('rechaza una fecha que no existe en el calendario', async () => {
+      const response = await putDoctors(withVacations([{ start: '2027-02-30', end: '2027-03-05' }]));
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toBe('Las vacaciones de Dr. García tienen una fecha que no existe: 2027-02-30.');
+
+      const badEnd = await putDoctors(withVacations([{ start: '2027-02-01', end: '2027-13-01' }]));
+      expect(badEnd.statusCode).toBe(400);
+      expect(badEnd.json().message).toBe('Las vacaciones de Dr. García tienen una fecha que no existe: 2027-13-01.');
+    });
+
+    it('rechaza un periodo que termina antes de empezar', async () => {
+      const response = await putDoctors(withVacations([{ start: '2027-08-16', end: '2027-08-02' }]));
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toBe(
+        'Las vacaciones de Dr. García terminan antes de empezar: 2027-08-16 – 2027-08-02.',
+      );
+    });
+
+    it('un periodo de un solo día (inicio igual al fin) es válido', async () => {
+      const response = await putDoctors(withVacations([{ start: '2027-08-02', end: '2027-08-02' }]));
+      expect(response.statusCode).toBe(200);
+    });
   });
 
   it('valida la lista de profesionales con mensajes en español', async () => {

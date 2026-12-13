@@ -9,6 +9,7 @@ import {
   YEAR_2026,
 } from '../helpers/fixtures';
 import { createTestApp } from '../helpers/test-app';
+import { addDays } from '../../src/common/date.utils';
 
 describe('HTTP contract', () => {
   let app: NestFastifyApplication;
@@ -610,6 +611,163 @@ describe('HTTP contract', () => {
         expect(byYear.json().map((rota: { strategy: string }) => rota.strategy)).toEqual([retired, 'single-wheel']);
       },
     );
+  });
+
+  describe('vacaciones de los profesionales', () => {
+    const [acAway] = AC_POOL_4;
+    const [apAway] = AP_POOL_17;
+    const datesFrom = (startIso: string, count: number) =>
+      Array.from({ length: count }, (_, i) => addDays(startIso, i));
+    const acAwayDates = datesFrom('2026-08-03', 7);
+    const apAwayDates = datesFrom('2026-03-02', 7);
+
+    async function saveTeamWithVacations() {
+      const [team] = (await app.inject({ method: 'GET', url: '/api/v1/teams' })).json();
+      const doctors = [
+        ...AC_POOL_4.map((doctor) => ({
+          ...doctor,
+          rota_type: 'AC',
+          vacations: doctor.id === acAway.id ? [{ start: acAwayDates[0], end: acAwayDates[6] }] : [],
+        })),
+        ...AP_POOL_17.map((doctor) => ({
+          ...doctor,
+          rota_type: 'AP',
+          vacations: doctor.id === apAway.id ? [{ start: apAwayDates[0], end: apAwayDates[6] }] : [],
+        })),
+      ];
+      const response = await app.inject({ method: 'PUT', url: `/api/v1/teams/${team.id}/doctors`, payload: { doctors } });
+      expect(response.statusCode).toBe(200);
+    }
+
+    it('al generar, nadie tiene guardias ni refuerzos en sus días de vacaciones', async () => {
+      await saveTeamWithVacations();
+      const response = await generate();
+      expect(response.statusCode).toBe(201);
+      const [ac, ap] = response.json();
+
+      const datesOf = (schedule: ApiDay[], doctorId: string) =>
+        schedule.filter((day) => day.doctors.some((ref) => ref.doctor_id === doctorId)).map((day) => day.date);
+      expect(datesOf([...ac.schedule, ...ap.schedule], acAway.id).filter((date) => acAwayDates.includes(date))).toEqual([]);
+      expect(datesOf([...ac.schedule, ...ap.schedule], apAway.id).filter((date) => apAwayDates.includes(date))).toEqual([]);
+      // Cada día sigue teniendo su guardia AC: la hace un AC o, si le tocaba al que está de
+      // vacaciones, la cubre un AP desde el cuadrante AP.
+      const covered = acAwayDates.filter((date) => withRole(byDate(ap.schedule).get(date), 'guardia_ac').length > 0);
+      expect(covered.length).toBeGreaterThan(0);
+      for (const date of acAwayDates) {
+        const acGuardias = withRole(byDate(ac.schedule).get(date), 'guardia').length;
+        expect(acGuardias + withRole(byDate(ap.schedule).get(date), 'guardia_ac').length).toBe(1);
+      }
+    });
+
+    it('la guardia AC cubierta por AP: cuenta en las estadísticas del AP, admite un refuerzo AC y se sustituye por otro AP, no por un AC', async () => {
+      await saveTeamWithVacations();
+      const [ac, ap] = (await generate()).json();
+      const date = acAwayDates.find((candidate) => withRole(byDate(ap.schedule).get(candidate), 'guardia_ac').length > 0)!;
+      const apDay = byDate(ap.schedule).get(date)!;
+      const [cover] = withRole(apDay, 'guardia_ac');
+
+      expect(withRole(byDate(ac.schedule).get(date), 'guardia')).toEqual([]);
+      expect(cover).toMatchObject({ duration_hours: apDay.duration_hours, shift_start: apDay.shift_start, shift_end: apDay.shift_end });
+      const coverHours = (ap.schedule as ApiDay[])
+        .flatMap((day) => day.doctors.filter((ref) => ref.doctor_id === cover.doctor_id && ref.role !== 'refuerzo'))
+        .reduce((sum, ref) => sum + (ref as unknown as { duration_hours: number }).duration_hours, 0);
+      const coverStats = ap.stats.doctors.find((doctor: { doctor_id: string }) => doctor.doctor_id === cover.doctor_id);
+      expect(coverStats.guardia_hours).toBe(coverHours);
+
+      // El cuadrante AC no tiene guardia ese día, pero sí se le puede añadir un refuerzo AC.
+      const acExtra = AC_POOL_4.find(
+        (doctor) => doctor.id !== acAway.id && !withRole(byDate(ac.schedule).get(date), 'refuerzo').some((ref) => ref.doctor_id === doctor.id),
+      )!;
+      const addition = await app.inject({
+        method: 'POST',
+        url: '/api/v1/rota/2026/AC/add',
+        payload: { date, doctor_id: acExtra.id },
+      });
+      expect(addition.statusCode).toBe(200);
+      expect(byDate(addition.json().schedule).get(date)!.doctors).toContainEqual(
+        expect.objectContaining({ doctor_id: acExtra.id, role: 'refuerzo', duration_hours: 7 }),
+      );
+
+      // Sustituir la cobertura por otro AP conserva el papel.
+      const otherAp = AP_POOL_17.find(
+        (doctor) => doctor.id !== apAway.id && !apDay.doctors.some((ref) => ref.doctor_id === doctor.id),
+      )!;
+      const replacement = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/rota/2026/AP/replace',
+        payload: { date, old_doctor_id: cover.doctor_id, new_doctor_id: otherAp.id },
+      });
+      expect(replacement.statusCode).toBe(200);
+      expect(withRole(byDate(replacement.json().schedule).get(date), 'guardia_ac').map((ref) => ref.doctor_id)).toEqual([
+        otherAp.id,
+      ]);
+
+      // Por un AC no: entre grupos sólo se sustituyen refuerzos.
+      const otherAc = AC_POOL_4.find(
+        (doctor) =>
+          doctor.id !== acAway.id &&
+          !byDate(addition.json().schedule).get(date)!.doctors.some((ref) => ref.doctor_id === doctor.id),
+      )!;
+      const crossGroup = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/rota/2026/AC/replace',
+        payload: { date, old_doctor_id: otherAp.id, new_doctor_id: otherAc.id, old_rota_type: 'AP' },
+      });
+      expect(crossGroup.statusCode).toBe(400);
+      expect(crossGroup.json().message).toBe(
+        `Sólo se puede sustituir un refuerzo de otro grupo; ${otherAp.name} cubre la guardia AC el ${date}.`,
+      );
+    });
+
+    it('no deja añadir ni sustituir por un profesional en un día de sus vacaciones', async () => {
+      await saveTeamWithVacations();
+      const [ac, ap] = (await generate()).json();
+      // Un día de sus vacaciones en que la guardia AC la hace otro AC (no un hueco cubierto por AP)
+      // y AP tiene un refuerzo.
+      const date = acAwayDates.find(
+        (candidate) =>
+          withRole(byDate(ac.schedule).get(candidate), 'guardia').length > 0 &&
+          withRole(byDate(ap.schedule).get(candidate), 'refuerzo').length > 0,
+      )!;
+      const message = `El profesional ${acAway.name} está de vacaciones el ${date}.`;
+
+      const addition = await app.inject({
+        method: 'POST',
+        url: '/api/v1/rota/2026/AC/add',
+        payload: { date, doctor_id: acAway.id },
+      });
+      expect(addition.statusCode).toBe(400);
+      expect(addition.json().message).toBe(message);
+
+      const [acGuardia] = withRole(byDate(ac.schedule).get(date), 'guardia');
+      const replacement = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/rota/2026/AC/replace',
+        payload: { date, old_doctor_id: acGuardia.doctor_id, new_doctor_id: acAway.id },
+      });
+      expect(replacement.statusCode).toBe(400);
+      expect(replacement.json().message).toBe(message);
+
+      const [apRefuerzo] = withRole(byDate(ap.schedule).get(date), 'refuerzo');
+      const crossGroup = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/rota/2026/AC/replace',
+        payload: { date, old_doctor_id: apRefuerzo.doctor_id, new_doctor_id: acAway.id, old_rota_type: 'AP' },
+      });
+      expect(crossGroup.statusCode).toBe(400);
+      expect(crossGroup.json().message).toBe(message);
+
+      // Fuera de sus vacaciones sí se le puede añadir.
+      const dayAfter = (ac.schedule as ApiDay[]).find(
+        (day) => day.date > acAwayDates[6] && !day.doctors.some((ref) => ref.doctor_id === acAway.id),
+      )!.date;
+      const allowed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/rota/2026/AC/add',
+        payload: { date: dayAfter, doctor_id: acAway.id },
+      });
+      expect(allowed.statusCode).toBe(200);
+    });
   });
 
   it('marca los festivos especiales de sanidad y no deja eliminarlos', async () => {

@@ -160,4 +160,90 @@ describe('DoctorPoolService', () => {
     expect(service.getDoctorsByType('AC').length).toBe(2);
     expect(service.getDoctorsByType('AP').length).toBe(1);
   });
+  describe('vacaciones', () => {
+    const withVacations = (): Doctor[] => [
+      { ...mockDoctors[0], vacations: [{ start: '2025-12-29', end: '2026-01-02' }, { start: '2027-02-01', end: '2027-02-03' }] },
+      mockDoctors[1],
+      mockDoctors[2],
+    ];
+
+    it('setVacations guarda la lista en su orden original y conserva los periodos de otros años', () => {
+      service.loadTeam(team(withVacations()));
+      service.applyOrder('AC', ['doc-002', 'doc-001']);
+
+      service.setVacations('doc-001', [{ start: '2026-08-03', end: '2026-08-05' }], 2026).subscribe();
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      expect(req.request.method).toBe('PUT');
+      const sent: Doctor[] = req.request.body.doctors;
+      expect(sent.map((d) => d.id)).toEqual(['doc-001', 'doc-002', 'doc-011']);
+      expect(sent[0].vacations).toEqual([
+        { start: '2025-12-29', end: '2025-12-31' },
+        { start: '2026-08-03', end: '2026-08-05' },
+        { start: '2027-02-01', end: '2027-02-03' },
+      ]);
+      // Hasta que el servidor confirma, nada cambia.
+      expect(service.doctors().find((d) => d.id === 'doc-001')!.vacations!.length).toBe(2);
+      req.flush(team(sent));
+
+      expect(service.doctors().find((d) => d.id === 'doc-001')!.vacations!.length).toBe(3);
+      expect(service.acDoctors().map((d) => d.id)).toEqual(['doc-002', 'doc-001']);
+    });
+
+    it('setVacations con una lista vacía quita las vacaciones del año', () => {
+      service.loadTeam(team(withVacations()));
+
+      service.setVacations('doc-001', [], 2026).subscribe();
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      expect(req.request.body.doctors[0].vacations).toEqual([
+        { start: '2025-12-29', end: '2025-12-31' },
+        { start: '2027-02-01', end: '2027-02-03' },
+      ]);
+      req.flush(team(req.request.body.doctors));
+    });
+
+    it('setVacations de un profesional que no existe falla sin llamar al servidor', () => {
+      service.loadTeam(team(mockDoctors));
+      expect(() => service.setVacations('nadie', [], 2026)).toThrow();
+    });
+
+    it('setDayVacations añade el día a los marcados y quita los días a los desmarcados que estaban de vacaciones', () => {
+      const doctors: Doctor[] = [
+        { ...mockDoctors[0], vacations: [{ start: '2026-08-01', end: '2026-08-10' }] },
+        { ...mockDoctors[1], vacations: [{ start: '2026-08-03', end: '2026-08-04' }] },
+        mockDoctors[2],
+      ];
+      service.loadTeam(team(doctors));
+
+      // doc-002 estaba de vacaciones el día 4 y se desmarca; doc-011 se marca; doc-001 no se toca.
+      service.setDayVacations('2026-08-04', null, ['doc-001', 'doc-011']).subscribe();
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      const sent: Doctor[] = req.request.body.doctors;
+      expect(sent[0].vacations).toEqual([{ start: '2026-08-01', end: '2026-08-10' }]);
+      expect(sent[1].vacations).toEqual([{ start: '2026-08-03', end: '2026-08-03' }]);
+      expect(sent[2].vacations).toEqual([{ start: '2026-08-04', end: '2026-08-04' }]);
+      req.flush(team(sent));
+
+      expect(service.doctors()[2].vacations).toEqual([{ start: '2026-08-04', end: '2026-08-04' }]);
+    });
+
+    it('setDayVacations con «hasta» aplica el periodo entero a marcados y desmarcados', () => {
+      const doctors: Doctor[] = [
+        { ...mockDoctors[0], vacations: [{ start: '2026-08-01', end: '2026-08-10' }] },
+        mockDoctors[1],
+        mockDoctors[2],
+      ];
+      service.loadTeam(team(doctors));
+
+      service.setDayVacations('2026-08-04', '2026-08-06', ['doc-002']).subscribe();
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      const sent: Doctor[] = req.request.body.doctors;
+      expect(sent[0].vacations).toEqual([
+        { start: '2026-08-01', end: '2026-08-03' },
+        { start: '2026-08-07', end: '2026-08-10' },
+      ]);
+      expect(sent[1].vacations).toEqual([{ start: '2026-08-04', end: '2026-08-06' }]);
+      expect(sent[2].vacations).toEqual([]);
+      req.flush(team(sent));
+    });
+  });
 });

@@ -2,6 +2,7 @@ import { addDays, toIsoDate } from "../common/date.utils";
 import type { WheelContinuation } from "./continuation";
 import { InfeasiblePoolError } from "./errors";
 import { DayInfo, DoctorInput } from "./scheduling.types";
+import { VacationDays, isOnVacation } from "./vacations";
 
 const WORKDAYS_PER_WEEK = 5;
 const DAYS_PER_WEEK = 7;
@@ -36,6 +37,8 @@ export interface AssignmentInput {
   refuerzosByDay?: number[];
   // Continuación del año anterior; sin ella las ruedas arrancan como siempre.
   continuation?: WheelContinuation;
+  // Días de vacaciones de cada médico; sin ellas nadie está de vacaciones.
+  vacations?: VacationDays;
 }
 
 /** Plazas de guardia y de refuerzo de un día. */
@@ -106,6 +109,20 @@ export function staggeredInitialPointers(poolSize: number): Record<WheelId, numb
  * siempre suficientes descansados) y sólo existe por robustez ante llamadas directas.
  * Lanza `InfeasiblePoolError` si algún día no tiene suficientes médicos distintos.
  *
+ * Vacaciones (`input.vacations`): restricción dura, también en el descanso blando. Quien
+ * está de vacaciones se salta SIN apuntar deuda (sus turnos pasan a los siguientes y a la
+ * vuelta ocupa su sitio natural en la rueda); las deudas que ya tuviera por descanso se
+ * conservan hasta que vuelva. Si un día no hay disponibles para todos los huecos, se
+ * cubren los que se puedan (primero la guardia) y el resto queda sin cubrir: el día
+ * devuelve menos médicos de los requeridos, nunca un error.
+ *
+ * `vacationGuardiaGap` (desactivada por defecto; la usa el grupo AC): si, tras cobrar las
+ * deudas libres de la cola, el médico del puntero de la rueda de guardias está de
+ * vacaciones, el puntero avanza un puesto SIN deuda y esa guardia queda vacía (hueco) en
+ * lugar de pasar al siguiente: los demás conservan exactamente sus días y el hueco lo cubre
+ * otro grupo. Sólo afecta al médico del puntero; un ausente al que se llega tras un salto
+ * por descanso se salta sin deuda como siempre. Las ruedas de refuerzos no cambian.
+ *
  * `breakWeeklyResonance` (activada por defecto) aplica la corrección de la resonancia
  * semanal a la rueda de refuerzos de laborables; ver `startsFullWorkWeek`.
  *
@@ -121,15 +138,18 @@ export function assignSingleWheel(
   {
     breakWeeklyResonance = true,
     breakLapResonance = true,
+    vacationGuardiaGap = false,
   }: {
     breakWeeklyResonance?: boolean;
     breakLapResonance?: boolean;
+    vacationGuardiaGap?: boolean;
   } = {},
 ): DoctorInput[][] {
   const { pool, days } = input;
   const size = pool.length;
   const doctorById = new Map(pool.map((doctor) => [doctor.id, doctor]));
   const { continuation } = input;
+  const vacations: VacationDays = input.vacations ?? new Map();
   const initialPointers = staggeredInitialPointers(size);
   // Un puntero continuado se usa tal cual; el desplazamiento sólo vale para el arranque por defecto.
   const buildRefuerzoWheels = (): Record<WheelId, Wheel> => {
@@ -178,6 +198,7 @@ export function assignSingleWheel(
     const required = slots.guardia + slots.refuerzo;
     const isRested = (doctorId: string): boolean =>
       lastAssigned.get(doctorId) !== previousDate;
+    const isAway = (doctorId: string): boolean => isOnVacation(vacations, doctorId, currentDate);
 
     if (size < required) {
       throw new InfeasiblePoolError(
@@ -186,10 +207,24 @@ export function assignSingleWheel(
     }
 
     const chosen: string[] = [];
-    const fill = (wheel: Wheel, count: number): void => {
-      const target = chosen.length + count;
+    const fill = (wheel: Wheel, requested: number): void => {
       const isFree = (doctorId: string): boolean =>
-        isRested(doctorId) && !chosen.includes(doctorId);
+        isRested(doctorId) && !chosen.includes(doctorId) && !isAway(doctorId);
+      let count = requested;
+      // Modo hueco: el turno del ausente queda vacío para que lo cubra el otro grupo y el resto
+      // del grupo conserve sus días. Va antes de elegir el camino (normal o descanso blando)
+      // para que ambos lo apliquen igual; una deuda libre en la cola se cobra antes.
+      if (
+        vacationGuardiaGap &&
+        wheel === guardiaWheel &&
+        count > 0 &&
+        !wheel.pending.some(isFree) &&
+        isAway(pool[wheel.pointer].id)
+      ) {
+        wheel.pointer = (wheel.pointer + 1) % size;
+        count -= 1;
+      }
+      const target = chosen.length + count;
       const freeCount = pool.filter((doctor) => isFree(doctor.id)).length;
 
       if (freeCount >= count) {
@@ -207,7 +242,7 @@ export function assignSingleWheel(
           wheel.pointer = (wheel.pointer + 1) % size;
           if (isFree(doctorId)) {
             chosen.push(doctorId);
-          } else {
+          } else if (!isAway(doctorId)) {
             wheel.pending.push(doctorId);
           }
         }
@@ -230,7 +265,7 @@ export function assignSingleWheel(
       ];
       const seen = new Set<string>(chosen);
       const ordered = candidates.filter(
-        (entry) => !seen.has(entry.id) && seen.add(entry.id),
+        (entry) => !isAway(entry.id) && !seen.has(entry.id) && seen.add(entry.id),
       );
       const picks = [
         ...ordered.filter((entry) => isRested(entry.id)),

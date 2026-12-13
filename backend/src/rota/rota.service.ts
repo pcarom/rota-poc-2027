@@ -15,6 +15,7 @@ import { ASSIGNMENT_METHOD } from '../scheduling/single-wheel';
 import { ShiftDetails, refuerzoShiftDetails } from '../scheduling/shifts';
 import { PreviousYear, PreviousYearRota } from '../scheduling/continuation';
 import { DoctorInput, RotaSchedule, ShiftRole } from '../scheduling/scheduling.types';
+import { vacationDaysForYear } from '../scheduling/vacations';
 import { AddDoctorDto } from './dto/add-doctor.dto';
 import { GenerateRotaDto } from './dto/generate-rota.dto';
 import { ReplaceDoctorDto } from './dto/replace-doctor.dto';
@@ -58,6 +59,7 @@ export class RotaService {
 
     const teamId = await this.teamsService.resolveTeamId(request.team_id);
     const shiftConfig = await this.teamsService.shiftConfigOf(teamId);
+    const vacations = vacationDaysForYear(await this.teamsService.doctorsOf(teamId), request.year);
     const previousRotas = await this.loadPreviousYearRotas(teamId, request.year - 1);
 
     try {
@@ -85,6 +87,7 @@ export class RotaService {
         shiftConfig,
         dayBeforeYear,
         previousYear,
+        vacations,
       );
 
       const persisted = await this.dataSource.transaction(async (manager) => [
@@ -246,6 +249,7 @@ export class RotaService {
 
       const rota = await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, rotaType);
       this.assertInPool(rota, request.new_doctor_id);
+      await this.assertNotOnVacation(resolvedTeamId, request.new_doctor_id, request.date);
 
       const oldRota = crossGroupShift
         ? await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, oldRotaType)
@@ -284,8 +288,13 @@ export class RotaService {
         // del cuadrante del médico saliente y entra en el del entrante con el horario
         // de refuerzo.
         if (assignment.role !== 'refuerzo') {
+          const guardia =
+            assignment.role === 'guardia_ac' ? 'cubre la guardia AC' : `hace la guardia ${oldRotaType}`;
+          const oldName =
+            (oldRota.pool as DoctorInput[]).find((doctor) => doctor.id === request.old_doctor_id)?.name ??
+            request.old_doctor_id;
           throw new BadRequestException(
-            `Sólo se puede sustituir un refuerzo de otro grupo; ${request.old_doctor_id} hace la guardia ${oldRotaType} el ${request.date}.`,
+            `Sólo se puede sustituir un refuerzo de otro grupo; ${oldName} ${guardia} el ${request.date}.`,
           );
         }
         await assignmentRepository.remove(assignment);
@@ -307,9 +316,15 @@ export class RotaService {
 
       const rota = await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, rotaType);
       this.assertInPool(rota, request.doctor_id);
+      await this.assertNotOnVacation(resolvedTeamId, request.doctor_id, request.date);
 
       const dayAssignments = rota.assignments.filter((candidate) => candidate.date === request.date);
-      if (dayAssignments.length === 0) {
+      // Un día con la guardia AC cubierta por un AP no tiene filas en el cuadrante AC: la
+      // guardia está en el AP.
+      const dayType =
+        dayAssignments[0]?.dayType ??
+        (rotaType === 'AC' ? await this.apCoverDayType(manager, resolvedTeamId, year, request.date) : undefined);
+      if (dayType === undefined) {
         throw new NotFoundException(
           `No hay ninguna guardia el ${request.date} a la que añadir un profesional.`,
         );
@@ -322,11 +337,28 @@ export class RotaService {
 
       // Tanto en AC como en AP se añade un refuerzo, con el horario de refuerzo del día.
       await assignmentRepository.save(
-        this.newRefuerzo(assignmentRepository, rota.id, request.date, dayAssignments[0].dayType, request.doctor_id, refuerzoShift),
+        this.newRefuerzo(assignmentRepository, rota.id, request.date, dayType, request.doctor_id, refuerzoShift),
       );
 
       return this.refreshedResponse(rotaRepository, rota.id);
     });
+  }
+
+  /** Tipo de día de la guardia AC que cubre un AP ese día (fila `guardia_ac` del cuadrante AP del equipo). */
+  private async apCoverDayType(
+    manager: EntityManager,
+    teamId: number,
+    year: number,
+    date: string,
+  ): Promise<string | undefined> {
+    const apRota = await manager.findOne(RotaEntity, { where: { teamId, year, rotaType: 'AP' } });
+    if (!apRota) {
+      return undefined;
+    }
+    const cover = await manager.findOne(RotaAssignmentEntity, {
+      where: { rotaId: apRota.id, date, role: 'guardia_ac' },
+    });
+    return cover?.dayType;
   }
 
   private async findRotaForEdit(
@@ -348,6 +380,14 @@ export class RotaService {
   private assertInPool(rota: RotaEntity, doctorId: string): void {
     if (!(rota.pool as DoctorInput[]).some((doctor) => doctor.id === doctorId)) {
       throw new BadRequestException(`El profesional ${doctorId} no pertenece al grupo original.`);
+    }
+  }
+
+  /** Un médico que ya no está en la lista del equipo no tiene vacaciones que comprobar. */
+  private async assertNotOnVacation(teamId: number, doctorId: string, date: string): Promise<void> {
+    const doctor = (await this.teamsService.doctorsOf(teamId)).find((candidate) => candidate.id === doctorId);
+    if (doctor?.vacations?.some(({ start, end }) => start <= date && date <= end)) {
+      throw new BadRequestException(`El profesional ${doctor.name} está de vacaciones el ${date}.`);
     }
   }
 

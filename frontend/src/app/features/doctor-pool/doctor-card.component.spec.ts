@@ -39,4 +39,63 @@ describe('DoctorCardComponent', () => {
     const draggable = fixture.nativeElement.querySelector('.cdk-drag');
     expect(draggable).toBeTruthy();
   });
+
+  describe('botón de vacaciones', () => {
+    const button = (): HTMLButtonElement => fixture.nativeElement.querySelector('.vacation-btn');
+
+    it('tiene el nombre accesible y el título «Vacaciones de {nombre}»', () => {
+      fixture.componentRef.setInput('doctor', mockDoctor);
+      fixture.detectChanges();
+
+      expect(button().getAttribute('aria-label')).toBe('Vacaciones de Dr. Garcia');
+      expect(button().getAttribute('title')).toBe('Vacaciones de Dr. Garcia');
+    });
+
+    it('no muestra la insignia sin vacaciones en el año mostrado', () => {
+      fixture.componentRef.setInput('doctor', {
+        ...mockDoctor,
+        vacations: [{ start: '2025-08-01', end: '2025-08-10' }],
+      });
+      fixture.componentRef.setInput('year', 2026);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.vacation-days')).toBeNull();
+    });
+
+    it('muestra «N d» con los días de vacaciones del año mostrado', () => {
+      fixture.componentRef.setInput('doctor', {
+        ...mockDoctor,
+        vacations: [
+          { start: '2026-08-03', end: '2026-08-07' },
+          { start: '2026-12-30', end: '2027-01-02' },
+        ],
+      });
+      fixture.componentRef.setInput('year', 2026);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.vacation-days').textContent.trim()).toBe('7 d');
+    });
+
+    it('marca el conflicto sólo cuando se indica', () => {
+      fixture.componentRef.setInput('doctor', mockDoctor);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.vacation-conflict')).toBeNull();
+
+      fixture.componentRef.setInput('conflict', true);
+      fixture.detectChanges();
+      const mark = fixture.nativeElement.querySelector('.vacation-conflict');
+      expect(mark.getAttribute('title')).toBe('Tiene turnos asignados en días de vacaciones');
+    });
+
+    it('emite el profesional al pulsar el botón', () => {
+      fixture.componentRef.setInput('doctor', mockDoctor);
+      fixture.detectChanges();
+      const emitted: Doctor[] = [];
+      component.vacationsRequested.subscribe((d) => emitted.push(d));
+
+      button().click();
+
+      expect(emitted).toEqual([mockDoctor]);
+    });
+  });
 });

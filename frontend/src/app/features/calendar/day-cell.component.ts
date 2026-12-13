@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { CdkDropList, CdkDragDrop } from '@angular/cdk/drag-drop';
-import { MergedDayAssignment, DoctorRef } from '../../core/models/rota.model';
+import { MergedDayAssignment, DoctorRef, isOwnGuardia } from '../../core/models/rota.model';
 import { Doctor } from '../../core/models/doctor.model';
 
 export interface ReplacementEvent {
@@ -9,6 +9,9 @@ export interface ReplacementEvent {
   acDoctors: DoctorRef[];
   apDoctors: DoctorRef[];
 }
+
+/** Lista vacía compartida: una referencia estable evita invalidar las celdas sin ausencias en cada recálculo. */
+export const NO_ABSENT: readonly Doctor[] = [];
 
 export interface DayContextMenuEvent {
   date: string;
@@ -38,14 +41,34 @@ export interface DayContextMenuEvent {
       (cdkDropListDropped)="onDrop($event)"
       [cdkDropListEnterPredicate]="canDrop"
     >
-      <span class="day-number">{{ day() }}</span>
+      <div class="day-head">
+        <span class="day-number">{{ day() }}</span>
+        @if (zoomable() && absent().length > 0) {
+          <span class="absent-line" [attr.title]="absentFullLine()">{{ absentLine() }}</span>
+        }
+      </div>
+      @if (absent().length > 0) {
+        @if (!zoomable()) {
+          <div class="absent-section" data-testid="day-absent">
+            <span class="section-header">De vacaciones</span>
+            @for (doctor of absent(); track doctor.id) {
+              <span class="absent-name">{{ doctor.name }}</span>
+            }
+          </div>
+        }
+      }
       @if (assignment()) {
         <div class="assignments" data-testid="day-assignments">
           @if (acGuardias().length > 0) {
             <div class="ac-section" title="Atención Continuada">
               <span class="section-header">AC</span>
-              @for (doc of acGuardias(); track doc.doctor_id) {
-                <span class="doctor-pill clickable" (click)="onDoctorClick($event, doc)">{{ doc.doctor_name }}</span>
+              @for (guardia of acGuardias(); track guardia.doctor.doctor_id) {
+                <span
+                  class="doctor-pill clickable"
+                  [class.conflict]="isAbsent(guardia.doctor.doctor_id)"
+                  [attr.title]="isAbsent(guardia.doctor.doctor_id) ? vacationConflictTitle : (guardia.coveredByAp ? apCoverTitle : null)"
+                  (click)="onDoctorClick($event, guardia.doctor)"
+                >{{ guardia.doctor.doctor_name }}@if (guardia.coveredByAp) { (AP)}</span>
               }
             </div>
           }
@@ -53,7 +76,12 @@ export interface DayContextMenuEvent {
             <div class="ap-section" title="Atención Primaria">
               <span class="section-header">AP</span>
               @for (doc of apGuardias(); track doc.doctor_id) {
-                <span class="doctor-pill clickable" (click)="onDoctorClick($event, doc)">{{ doc.doctor_name }}</span>
+                <span
+                  class="doctor-pill clickable"
+                  [class.conflict]="isAbsent(doc.doctor_id)"
+                  [attr.title]="isAbsent(doc.doctor_id) ? vacationConflictTitle : null"
+                  (click)="onDoctorClick($event, doc)"
+                >{{ doc.doctor_name }}</span>
               }
             </div>
           }
@@ -65,7 +93,8 @@ export interface DayContextMenuEvent {
                   class="doctor-pill refuerzo clickable"
                   [class.refuerzo-ac]="ref.fromAc"
                   [class.refuerzo-ap]="!ref.fromAc"
-                  [attr.title]="ref.fromAc ? 'Refuerzo de un profesional AC para completar sus horas del mes' : null"
+                  [class.conflict]="isAbsent(ref.doctor.doctor_id)"
+                  [attr.title]="isAbsent(ref.doctor.doctor_id) ? vacationConflictTitle : (ref.fromAc ? 'Refuerzo de un profesional AC para completar sus horas del mes' : null)"
                   (click)="onDoctorClick($event, ref.doctor)"
                 >{{ ref.doctor.doctor_name }}@if (ref.fromAc) { (AC)}</span>
               }
@@ -155,13 +184,20 @@ export interface DayContextMenuEvent {
       border-radius: 50%;
     }
 
+    /* Posiciona la estrella y el punto de festivo; las ausencias comparten fila con el número para no restar altura a los turnos */
+    .day-head {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      margin-bottom: 1px;
+      position: relative;
+    }
+
     .day-number {
-      display: block;
+      flex: none;
       font-weight: 600;
       font-size: 0.8rem;
       color: #333;
-      margin-bottom: 1px;
-      position: relative;
     }
 
     .assignments {
@@ -258,6 +294,55 @@ export interface DayContextMenuEvent {
       opacity: 0.75;
     }
 
+    /* Doble señal (borde y trazo) para no depender sólo del color; gana a los fondos AC/AP/refuerzo */
+    .doctor-pill.conflict,
+    .ac-section .doctor-pill.conflict,
+    .ap-section .doctor-pill.conflict,
+    .refuerzo-section .doctor-pill.conflict {
+      background: #ffebee;
+      color: #b71c1c;
+      outline: 1px solid #c62828;
+      outline-offset: -1px;
+      text-decoration: line-through;
+    }
+
+    .absent-line {
+      flex: 1;
+      min-width: 0;
+      padding-right: 12px;
+      text-align: right;
+      font-size: 0.6rem;
+      line-height: 1.2;
+      color: #6d4c41;
+      font-style: italic;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .absent-section {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 1px 3px;
+      margin-bottom: 1px;
+      border-radius: 3px;
+      background: #efebe9;
+    }
+
+    .absent-section .section-header {
+      color: #6d4c41;
+    }
+
+    .absent-name {
+      font-size: 0.6rem;
+      line-height: 1.3;
+      color: #4e342e;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .doctor-pill.clickable {
       cursor: pointer;
       transition: filter 0.12s ease;
@@ -277,18 +362,33 @@ export class DayCellComponent {
   readonly zoomable = input<boolean>(true);
   readonly isManualHoliday = input<boolean>(false);
   readonly isSpecialHoliday = input<boolean>(false);
+  /** Profesionales de vacaciones este día; no dependen del filtro por profesional */
+  readonly absent = input<readonly Doctor[]>(NO_ABSENT);
+
+  protected readonly vacationConflictTitle = 'De vacaciones este día';
+  protected readonly apCoverTitle = 'Guardia AC cubierta por un profesional AP';
 
   readonly doctorDropped = output<ReplacementEvent>();
   readonly doctorClicked = output<{ doctor_id: string; doctor_name: string }>();
   readonly daySelected = output<string>();
   readonly dayContextMenu = output<DayContextMenuEvent>();
 
-  readonly acGuardias = computed(() =>
-    (this.assignment()?.acDoctors ?? []).filter((doctor) => doctor.role !== 'refuerzo'),
-  );
+  /** Guardias AC del día: la cobertura de un profesional AP vive en el cuadrante AP y va después de la guardia del AC */
+  readonly acGuardias = computed(() => {
+    const assignment = this.assignment();
+    if (!assignment) return [];
+    return [
+      ...assignment.acDoctors
+        .filter((doctor) => doctor.role !== 'refuerzo')
+        .map((doctor) => ({ doctor, coveredByAp: false })),
+      ...assignment.apDoctors
+        .filter((doctor) => doctor.role === 'guardia_ac')
+        .map((doctor) => ({ doctor, coveredByAp: true })),
+    ];
+  });
 
   readonly apGuardias = computed(() =>
-    (this.assignment()?.apDoctors ?? []).filter((doctor) => doctor.role !== 'refuerzo'),
+    (this.assignment()?.apDoctors ?? []).filter(isOwnGuardia),
   );
 
   /** Refuerzos del día: primero los AP y después los que cubre un médico AC */
@@ -304,6 +404,23 @@ export class DayCellComponent {
         .map((doctor) => ({ doctor, fromAc: true })),
     ];
   });
+
+  private static readonly MAX_ABSENT_NAMES = 2;
+
+  private readonly absentIds = computed(() => new Set(this.absent().map((doctor) => doctor.id)));
+
+  protected readonly absentLine = computed(() => {
+    const names = this.absent().map((doctor) => doctor.name);
+    const shown = names.slice(0, DayCellComponent.MAX_ABSENT_NAMES).join(', ');
+    const hidden = names.length - DayCellComponent.MAX_ABSENT_NAMES;
+    return `Ausentes: ${shown}${hidden > 0 ? ` +${hidden}` : ''}`;
+  });
+
+  protected readonly absentFullLine = computed(() => `Ausentes: ${this.absent().map((doctor) => doctor.name).join(', ')}`);
+
+  protected isAbsent(doctorId: string): boolean {
+    return this.absentIds().has(doctorId);
+  }
 
   readonly effectiveDayType = computed<string>(() => {
     if (this.isSpecialHoliday()) {

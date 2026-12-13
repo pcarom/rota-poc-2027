@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CalendarComponent } from './calendar.component';
 import { MergedDayAssignment } from '../../core/models/rota.model';
+import { Doctor } from '../../core/models/doctor.model';
 
 describe('CalendarComponent', () => {
   let component: CalendarComponent;
@@ -140,5 +141,35 @@ describe('CalendarComponent', () => {
 
     expect(component.viewMode()).toBe('month');
     expect(fixture.nativeElement.querySelector('app-month-view')).toBeTruthy();
+  });
+
+  describe('ausentes por vacaciones', () => {
+    const ruiz: Doctor = { id: 'doc-050', name: 'Dr. Ruiz', department: 'Medicina General', rota_type: 'AC' };
+
+    it('pasa los ausentes a la vista mensual', () => {
+      fixture.componentRef.setInput('year', 2026);
+      fixture.componentRef.setInput('schedule', mockSchedule);
+      fixture.componentRef.setInput('absentByDate', new Map([['2026-01-10', [ruiz]]]));
+      component.currentMonth.set(1);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.absent-line').textContent.trim()).toBe('Ausentes: Dr. Ruiz');
+    });
+
+    it('en la vista de día muestra la sección «De vacaciones» aunque haya filtro por profesional', () => {
+      fixture.componentRef.setInput('year', 2026);
+      fixture.componentRef.setInput('schedule', mockSchedule);
+      fixture.componentRef.setInput('absentByDate', new Map([['2026-01-01', [ruiz]]]));
+      component.currentMonth.set(1);
+      fixture.detectChanges();
+
+      component.onDoctorClicked({ doctor_id: 'doc-002', doctor_name: 'Dr. Lopez' });
+      component.showDayView('2026-01-01');
+      fixture.detectChanges();
+
+      const section = fixture.nativeElement.querySelector('.absent-section');
+      expect(section.textContent).toContain('De vacaciones');
+      expect(section.textContent).toContain('Dr. Ruiz');
+    });
   });
 });

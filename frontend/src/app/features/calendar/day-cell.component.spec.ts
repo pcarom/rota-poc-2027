@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DayCellComponent } from './day-cell.component';
 import { MergedDayAssignment } from '../../core/models/rota.model';
+import { Doctor } from '../../core/models/doctor.model';
 
 describe('DayCellComponent', () => {
   let component: DayCellComponent;
@@ -207,6 +208,62 @@ describe('DayCellComponent', () => {
     expect(fixture.nativeElement.querySelector('.ap-section .doctor-pill').classList.contains('refuerzo')).toBe(false);
   });
 
+  describe('guardia AC cubierta por un profesional AP', () => {
+    const coveredDay: MergedDayAssignment = {
+      date: '2026-08-10',
+      day_type: 'weekday',
+      shift_start: '15:00',
+      shift_end: '08:00+1',
+      duration_hours: 17,
+      acDoctors: [{ doctor_id: 'doc-002', doctor_name: 'Dr. Lopez', role: 'refuerzo' }],
+      apDoctors: [
+        { doctor_id: 'doc-011', doctor_name: 'Dr. Navarro', role: 'guardia' },
+        { doctor_id: 'doc-012', doctor_name: 'Dr. Torres', role: 'guardia_ac' },
+      ],
+    };
+
+    const names = (selector: string): string[] =>
+      [...fixture.nativeElement.querySelectorAll(selector)].map((pill: Element) => pill.textContent!.trim());
+
+    it('muestra la cobertura en el bloque AC con el sufijo «(AP)» y su title', () => {
+      render(coveredDay);
+
+      expect(names('.ac-section .doctor-pill')).toEqual(['Dr. Torres (AP)']);
+      const pill: HTMLElement = fixture.nativeElement.querySelector('.ac-section .doctor-pill');
+      expect(pill.getAttribute('title')).toBe('Guardia AC cubierta por un profesional AP');
+    });
+
+    it('no la repite como segunda guardia AP ni como refuerzo', () => {
+      render(coveredDay);
+
+      expect(names('.ap-section .doctor-pill')).toEqual(['Dr. Navarro']);
+      expect(names('.refuerzo-section .doctor-pill')).toEqual(['Dr. Lopez (AC)']);
+    });
+
+    it('con una guardia AC normal la cobertura se añade tras ella', () => {
+      render({
+        ...coveredDay,
+        acDoctors: [{ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', role: 'guardia' }],
+      });
+
+      expect(names('.ac-section .doctor-pill')).toEqual(['Dr. Garcia', 'Dr. Torres (AP)']);
+    });
+
+    it('si quien cubre está de vacaciones, el title de conflicto prevalece', () => {
+      render(coveredDay, { absent: [{ id: 'doc-012', name: 'Dr. Torres', department: 'X', rota_type: 'AP' } as Doctor] });
+
+      const pill: HTMLElement = fixture.nativeElement.querySelector('.ac-section .doctor-pill');
+      expect(pill.classList.contains('conflict')).toBe(true);
+      expect(pill.getAttribute('title')).toBe('De vacaciones este día');
+    });
+
+    it('en la vista de día (no ampliable) se muestra igual', () => {
+      render(coveredDay, { zoomable: false });
+
+      expect(names('.ac-section .doctor-pill')).toEqual(['Dr. Torres (AP)']);
+    });
+  });
+
   it('sin papel explícito trata a todos como guardia', () => {
     render(mockAssignment);
     expect(fixture.nativeElement.querySelector('.refuerzo-section')).toBeNull();
@@ -221,5 +278,69 @@ describe('DayCellComponent', () => {
     expect(cell.classList.contains('day-holiday-manual')).toBe(false);
     expect(cell.getAttribute('title')).toBe('Festivo especial de sanidad');
     expect(component.effectiveDayType()).toBe('holiday-special');
+  });
+
+  describe('ausentes por vacaciones', () => {
+    const absentDoctor = (id: string, name: string): Doctor => ({ id, name, department: 'Medicina General', rota_type: 'AC' });
+    const line = () => fixture.nativeElement.querySelector('.absent-line') as HTMLElement | null;
+
+    it('sin ausentes no muestra la línea', () => {
+      render(fullDay);
+      expect(line()).toBeNull();
+    });
+
+    it('pone las ausencias en la fila del número del día, no en una fila propia', () => {
+      render(fullDay, { absent: [absentDoctor('a', 'Dr. A')] });
+      expect(line()!.parentElement!.classList.contains('day-head')).toBe(true);
+      expect(line()!.parentElement!.querySelector('.day-number')).not.toBeNull();
+    });
+
+    it('muestra «Ausentes: A, B» con la lista completa en el title', () => {
+      render(fullDay, { absent: [absentDoctor('doc-050', 'Dr. Ruiz'), absentDoctor('doc-051', 'Dr. Soto')] });
+      expect(line()!.textContent!.trim()).toBe('Ausentes: Dr. Ruiz, Dr. Soto');
+      expect(line()!.getAttribute('title')).toBe('Ausentes: Dr. Ruiz, Dr. Soto');
+    });
+
+    it('con más de dos ausentes muestra dos nombres y «+N», y el title lleva todos', () => {
+      render(fullDay, {
+        absent: [absentDoctor('a', 'Dr. A'), absentDoctor('b', 'Dr. B'), absentDoctor('c', 'Dr. C'), absentDoctor('d', 'Dr. D')],
+      });
+      expect(line()!.textContent!.trim()).toBe('Ausentes: Dr. A, Dr. B +2');
+      expect(line()!.getAttribute('title')).toBe('Ausentes: Dr. A, Dr. B, Dr. C, Dr. D');
+    });
+
+    it('muestra a los ausentes aunque el día no tenga asignación', () => {
+      fixture.componentRef.setInput('day', 5);
+      fixture.componentRef.setInput('absent', [absentDoctor('a', 'Dr. A')]);
+      fixture.detectChanges();
+      expect(line()!.textContent!.trim()).toBe('Ausentes: Dr. A');
+    });
+
+    it('marca con «conflict» y title la píldora de quien está de vacaciones ese día', () => {
+      render(fullDay, { absent: [absentDoctor('doc-001', 'Dr. Garcia'), absentDoctor('doc-002', 'Dr. Lopez')] });
+
+      const pills: HTMLElement[] = [...fixture.nativeElement.querySelectorAll('.doctor-pill')];
+      const byName = (name: string) => pills.find((pill) => pill.textContent!.includes(name))!;
+      expect(byName('Dr. Garcia').classList.contains('conflict')).toBe(true);
+      expect(byName('Dr. Garcia').getAttribute('title')).toBe('De vacaciones este día');
+      // También un refuerzo de AC
+      expect(byName('Dr. Lopez').classList.contains('conflict')).toBe(true);
+      expect(byName('Dr. Lopez').getAttribute('title')).toBe('De vacaciones este día');
+      expect(byName('Dr. Navarro').classList.contains('conflict')).toBe(false);
+    });
+
+    it('en la vista de día lista a los ausentes en la sección «De vacaciones»', () => {
+      render(fullDay, { zoomable: false, absent: [absentDoctor('a', 'Dr. A'), absentDoctor('b', 'Dr. B'), absentDoctor('c', 'Dr. C')] });
+
+      const section = fixture.nativeElement.querySelector('.absent-section') as HTMLElement;
+      expect(section.querySelector('.section-header')!.textContent!.trim()).toBe('De vacaciones');
+      expect([...section.querySelectorAll('.absent-name')].map((n) => n.textContent!.trim())).toEqual(['Dr. A', 'Dr. B', 'Dr. C']);
+      expect(line()).toBeNull();
+    });
+
+    it('en la vista de día sin ausentes no muestra la sección', () => {
+      render(fullDay, { zoomable: false });
+      expect(fixture.nativeElement.querySelector('.absent-section')).toBeNull();
+    });
   });
 });

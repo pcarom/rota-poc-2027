@@ -1,4 +1,4 @@
-import { toIsoDate } from '../common/date.utils';
+import { compareIsoDates, toIsoDate } from '../common/date.utils';
 import { DayInfo, DoctorInput, RotaType, ShiftRole } from './scheduling.types';
 import { WheelId, wheelForDay } from './single-wheel';
 
@@ -84,6 +84,7 @@ export function buildWheelContinuation(
   const lastDate = previousDays.length > 0 ? toIsoDate(previousDays[previousDays.length - 1].date) : '';
 
   let lastGuardia: string | undefined;
+  let lastGuardiaDate = '';
   const lastRefuerzoByWheel = new Map<WheelId, string>();
   const restingOnFirstDay = new Set<string>();
 
@@ -95,8 +96,11 @@ export function buildWheelContinuation(
     if (wheel === undefined) {
       continue;
     }
-    if (assignment.role === 'guardia') {
+    // Todo lo que no es refuerzo sale de la rueda de guardias; la guardia AC que cubre un AP
+    // va en la rueda de guardias AP, tras la guardia AP del día.
+    if (assignment.role !== 'refuerzo') {
       lastGuardia = assignment.doctorId;
+      lastGuardiaDate = assignment.date;
     } else if (rotaType === 'AP') {
       lastRefuerzoByWheel.set(wheel, assignment.doctorId);
     }
@@ -111,8 +115,17 @@ export function buildWheelContinuation(
     }
   }
 
+  // Un día AC sin guardia AC es un hueco (el AC del turno estaba de vacaciones y la cubrió AP),
+  // y en el año la rueda AC avanza en cada hueco: los del final del año también cuentan.
+  // Un cuadrante sin huecos (anterior a la cobertura AP) siempre tiene guardia el 31.
+  const trailingGaps =
+    rotaType === 'AC'
+      ? previousDays.filter((day) => compareIsoDates(toIsoDate(day.date), lastGuardiaDate) > 0).length
+      : 0;
+  const guardiaPointer = lastGuardia === undefined ? undefined : next(lastGuardia);
+
   return {
-    guardia: lastGuardia === undefined ? undefined : next(lastGuardia),
+    guardia: guardiaPointer === undefined ? undefined : (guardiaPointer + trailingGaps) % pool.length,
     refuerzo,
     restingOnFirstDay: [...restingOnFirstDay],
   };

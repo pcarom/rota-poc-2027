@@ -2,11 +2,13 @@ import { BadRequestException, Injectable, NotFoundException, OnApplicationBootst
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 
+import { fromIsoDate, toIsoDate } from '../common/date.utils';
 import { RotaEntity } from '../rota/entities/rota.entity';
 import { deleteRotaWithChildren } from '../rota/rota-deletion';
 import { DAY_CATEGORIES, DAY_CATEGORY_LABELS, DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../scheduling/shift-config';
+import { normaliseVacations, VacationRange } from '../scheduling/vacations';
 import { TeamDoctorDto } from './dto/team-doctors.dto';
-import { TeamEntity } from './team.entity';
+import { TeamDoctor, TeamEntity } from './team.entity';
 
 /** Equipo que existe siempre: recoge los cuadrantes anteriores a los equipos. */
 export const DEFAULT_TEAM_NAME = 'Equipo principal';
@@ -14,7 +16,7 @@ export const DEFAULT_TEAM_NAME = 'Equipo principal';
 export interface TeamResponse {
   id: number;
   name: string;
-  doctors: TeamEntity['doctors'];
+  doctors: Required<TeamDoctor>[];
   shift_config: ShiftConfig;
 }
 
@@ -71,7 +73,16 @@ export class TeamsService implements OnApplicationBootstrap {
         `Hay profesionales con el identificador repetido: ${[...repeated].join(', ')}.`,
       );
     }
-    team.doctors = doctors.map(({ id, name, department, rota_type }) => ({ id, name, department, rota_type }));
+    for (const { name, vacations } of doctors) {
+      this.assertVacationsValid(name, vacations ?? []);
+    }
+    team.doctors = doctors.map(({ id, name, department, rota_type, vacations }) => ({
+      id,
+      name,
+      department,
+      rota_type,
+      vacations: normaliseVacations(vacations ?? []),
+    }));
     await this.teamRepository.save(team);
     return this.toResponse(team);
   }
@@ -99,6 +110,10 @@ export class TeamsService implements OnApplicationBootstrap {
 
   async shiftConfigOf(teamId: number): Promise<ShiftConfig> {
     return (await this.findOrFail(teamId)).shiftConfig;
+  }
+
+  async doctorsOf(teamId: number): Promise<TeamDoctor[]> {
+    return (await this.findOrFail(teamId)).doctors ?? [];
   }
 
   /** Borra el equipo con todos sus cuadrantes. Siempre tiene que quedar uno. */
@@ -133,6 +148,20 @@ export class TeamsService implements OnApplicationBootstrap {
     return team;
   }
 
+  private assertVacationsValid(name: string, vacations: readonly VacationRange[]): void {
+    for (const { start, end } of vacations) {
+      for (const date of [start, end]) {
+        // Una fecha con formato correcto pero inexistente (2027-02-30) no sobrevive al viaje de ida y vuelta.
+        if (!isRealIsoDate(date)) {
+          throw new BadRequestException(`Las vacaciones de ${name} tienen una fecha que no existe: ${date}.`);
+        }
+      }
+      if (end < start) {
+        throw new BadRequestException(`Las vacaciones de ${name} terminan antes de empezar: ${start} – ${end}.`);
+      }
+    }
+  }
+
   private async assertNameAvailable(name: string): Promise<void> {
     if (await this.teamRepository.exists({ where: { name } })) {
       throw new BadRequestException(`Ya existe un equipo llamado «${name}».`);
@@ -140,6 +169,15 @@ export class TeamsService implements OnApplicationBootstrap {
   }
 
   private toResponse(team: TeamEntity): TeamResponse {
-    return { id: team.id, name: team.name, doctors: team.doctors ?? [], shift_config: team.shiftConfig };
+    const doctors = (team.doctors ?? []).map((doctor) => ({
+      ...doctor,
+      vacations: normaliseVacations(doctor.vacations ?? []),
+    }));
+    return { id: team.id, name: team.name, doctors, shift_config: team.shiftConfig };
   }
+}
+
+function isRealIsoDate(value: string): boolean {
+  const date = fromIsoDate(value);
+  return !Number.isNaN(date.getTime()) && toIsoDate(date) === value;
 }
