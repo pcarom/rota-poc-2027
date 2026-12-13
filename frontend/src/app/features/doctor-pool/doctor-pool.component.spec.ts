@@ -62,7 +62,7 @@ describe('DoctorPoolComponent', () => {
 
     const addButton = fixture.nativeElement.querySelector('.btn-add-doctor');
     expect(addButton).toBeTruthy();
-    expect(addButton.textContent.trim()).toContain('Añadir médico');
+    expect(addButton.textContent.trim()).toContain('Añadir profesional');
   });
 
   it('should show Generate AC Rota button when no rota exists', () => {
@@ -129,7 +129,7 @@ describe('DoctorPoolComponent', () => {
     expect(spy).toHaveBeenCalled();
   });
 
-  describe('cargar lista de médicos', () => {
+  describe('cargar lista de profesionales', () => {
     function setup() {
       fixture.componentRef.setInput('doctors', mockDoctors);
       fixture.componentRef.setInput('activeTab', 'AC');
@@ -151,7 +151,7 @@ describe('DoctorPoolComponent', () => {
       expect(input.accept).toContain('.csv');
     });
 
-    it('emite los médicos leídos del fichero', async () => {
+    it('emite los profesionales leídos del fichero', async () => {
       setup();
       const spy = vi.fn();
       component.doctorsFileLoaded.subscribe(spy);

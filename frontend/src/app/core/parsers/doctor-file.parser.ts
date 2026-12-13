@@ -58,10 +58,10 @@ function readJson(text: string): RawDoctor[] {
   }
   const list = Array.isArray(data) ? data : (data as { doctors?: unknown })?.doctors;
   if (!Array.isArray(list)) {
-    throw new Error('El fichero JSON debe contener una lista de médicos.');
+    throw new Error('El fichero JSON debe contener una lista de profesionales.');
   }
   return list.map((item, index) => {
-    const raw: RawDoctor = { label: `Médico ${index + 1}`, id: '', name: '', department: '', group: '' };
+    const raw: RawDoctor = { label: `Profesional ${index + 1}`, id: '', name: '', department: '', group: '' };
     if (item && typeof item === 'object') {
       for (const [key, value] of Object.entries(item)) {
         const field = fieldOf(key);
@@ -133,7 +133,7 @@ function splitCsvLine(line: string, delimiter: string): string[] {
 
 function validate(rows: RawDoctor[]): Doctor[] {
   if (rows.length === 0) {
-    throw new Error('El fichero no contiene ningún médico.');
+    throw new Error('El fichero no contiene ningún profesional.');
   }
 
   const usedIds = new Set<string>();

@@ -12,9 +12,9 @@ import { formatClockTime, fromIsoDate } from '../common/date.utils';
 import { HolidaysService, classifyDay, classifyYear } from '../holidays/holidays.service';
 import { InfeasiblePoolError, generateRotas } from '../scheduling/assignment.service';
 import { ASSIGNMENT_METHOD } from '../scheduling/single-wheel';
-import { refuerzoShiftDetails } from '../scheduling/shifts';
+import { ShiftDetails, refuerzoShiftDetails } from '../scheduling/shifts';
 import { PreviousYear, PreviousYearRota } from '../scheduling/continuation';
-import { DayType, DoctorInput, RotaSchedule, ShiftRole } from '../scheduling/scheduling.types';
+import { DoctorInput, RotaSchedule, ShiftRole } from '../scheduling/scheduling.types';
 import { AddDoctorDto } from './dto/add-doctor.dto';
 import { GenerateRotaDto } from './dto/generate-rota.dto';
 import { ReplaceDoctorDto } from './dto/replace-doctor.dto';
@@ -52,33 +52,37 @@ export class RotaService {
       .filter((doctorId) => request.ap_pool.some((doctor) => doctor.id === doctorId));
     if (sharedIds.length > 0) {
       throw new BadRequestException(
-        `Un médico sólo puede pertenecer a un grupo: ${sharedIds.join(', ')} está en AC y en AP.`,
+        `Un profesional sólo puede pertenecer a un grupo: ${sharedIds.join(', ')} está en AC y en AP.`,
       );
     }
 
     const teamId = await this.teamsService.resolveTeamId(request.team_id);
+    const shiftConfig = await this.teamsService.shiftConfigOf(teamId);
     const previousRotas = await this.loadPreviousYearRotas(teamId, request.year - 1);
 
     try {
       const dayClassifications = classifyYear(
         request.year,
         await this.holidayDates(request.year),
+        shiftConfig,
       );
       const previousHolidays = await this.holidayDates(request.year - 1);
       // El 31 de diciembre anterior decide si el 1 de enero es un segundo festivo consecutivo.
       const dayBeforeYear = classifyDay(
         new Date(Date.UTC(request.year - 1, 11, 31)),
         previousHolidays,
+        shiftConfig,
       );
       const previousYear: PreviousYear | undefined =
         previousRotas.ac || previousRotas.ap
-          ? { days: classifyYear(request.year - 1, previousHolidays), ...previousRotas }
+          ? { days: classifyYear(request.year - 1, previousHolidays, shiftConfig), ...previousRotas }
           : undefined;
       const rotas = generateRotas(
         request.year,
         request.ac_pool,
         request.ap_pool,
         dayClassifications,
+        shiftConfig,
         dayBeforeYear,
         previousYear,
       );
@@ -232,6 +236,10 @@ export class RotaService {
 
   async replaceDoctor(year: number, rotaType: string, request: ReplaceDoctorDto, teamId?: number) {
     const resolvedTeamId = await this.teamsService.resolveTeamId(teamId);
+    const oldRotaType = request.old_rota_type ?? rotaType;
+    // Sólo el cambio entre grupos crea un refuerzo nuevo; su horario se calcula fuera de la transacción.
+    const crossGroupShift =
+      oldRotaType === rotaType ? undefined : await this.refuerzoShiftFor(year, request.date, resolvedTeamId);
     return this.dataSource.transaction(async (manager) => {
       const rotaRepository = manager.getRepository(RotaEntity);
       const assignmentRepository = manager.getRepository(RotaAssignmentEntity);
@@ -239,9 +247,9 @@ export class RotaService {
       const rota = await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, rotaType);
       this.assertInPool(rota, request.new_doctor_id);
 
-      const oldRotaType = request.old_rota_type ?? rotaType;
-      const oldRota =
-        oldRotaType === rotaType ? rota : await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, oldRotaType);
+      const oldRota = crossGroupShift
+        ? await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, oldRotaType)
+        : rota;
 
       const assignment = await assignmentRepository.findOne({
         where: {
@@ -252,7 +260,7 @@ export class RotaService {
       });
       if (!assignment) {
         throw new NotFoundException(
-          `El médico ${request.old_doctor_id} no está asignado el ${request.date}.`,
+          `El profesional ${request.old_doctor_id} no está asignado el ${request.date}.`,
         );
       }
 
@@ -264,11 +272,11 @@ export class RotaService {
       );
       if (hasConflict) {
         throw new BadRequestException(
-          `El médico ${request.new_doctor_id} ya tiene una asignación el ${request.date}.`,
+          `El profesional ${request.new_doctor_id} ya tiene una asignación el ${request.date}.`,
         );
       }
 
-      if (oldRota === rota) {
+      if (!crossGroupShift) {
         assignment.doctorId = request.new_doctor_id;
         await assignmentRepository.save(assignment);
       } else {
@@ -282,7 +290,7 @@ export class RotaService {
         }
         await assignmentRepository.remove(assignment);
         await assignmentRepository.save(
-          this.newRefuerzo(assignmentRepository, rota.id, request.date, assignment.dayType, request.new_doctor_id),
+          this.newRefuerzo(assignmentRepository, rota.id, request.date, assignment.dayType, request.new_doctor_id, crossGroupShift),
         );
       }
 
@@ -292,6 +300,7 @@ export class RotaService {
 
   async addDoctor(year: number, rotaType: string, request: AddDoctorDto, teamId?: number) {
     const resolvedTeamId = await this.teamsService.resolveTeamId(teamId);
+    const refuerzoShift = await this.refuerzoShiftFor(year, request.date, resolvedTeamId);
     return this.dataSource.transaction(async (manager) => {
       const rotaRepository = manager.getRepository(RotaEntity);
       const assignmentRepository = manager.getRepository(RotaAssignmentEntity);
@@ -302,18 +311,18 @@ export class RotaService {
       const dayAssignments = rota.assignments.filter((candidate) => candidate.date === request.date);
       if (dayAssignments.length === 0) {
         throw new NotFoundException(
-          `No hay ninguna guardia el ${request.date} a la que añadir un médico.`,
+          `No hay ninguna guardia el ${request.date} a la que añadir un profesional.`,
         );
       }
       if (dayAssignments.some((candidate) => candidate.doctorId === request.doctor_id)) {
         throw new BadRequestException(
-          `El médico ${request.doctor_id} ya tiene una asignación el ${request.date}.`,
+          `El profesional ${request.doctor_id} ya tiene una asignación el ${request.date}.`,
         );
       }
 
       // Tanto en AC como en AP se añade un refuerzo, con el horario de refuerzo del día.
       await assignmentRepository.save(
-        this.newRefuerzo(assignmentRepository, rota.id, request.date, dayAssignments[0].dayType, request.doctor_id),
+        this.newRefuerzo(assignmentRepository, rota.id, request.date, dayAssignments[0].dayType, request.doctor_id, refuerzoShift),
       );
 
       return this.refreshedResponse(rotaRepository, rota.id);
@@ -338,8 +347,21 @@ export class RotaService {
 
   private assertInPool(rota: RotaEntity, doctorId: string): void {
     if (!(rota.pool as DoctorInput[]).some((doctor) => doctor.id === doctorId)) {
-      throw new BadRequestException(`El médico ${doctorId} no pertenece al grupo original.`);
+      throw new BadRequestException(`El profesional ${doctorId} no pertenece al grupo original.`);
     }
+  }
+
+  /** Horario de refuerzo del día según la configuración vigente del equipo. */
+  private async refuerzoShiftFor(year: number, date: string, teamId: number): Promise<ShiftDetails> {
+    const shiftConfig = await this.teamsService.shiftConfigOf(teamId);
+    let holidays: Set<Date>;
+    try {
+      holidays = await this.holidayDates(year);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new BadGatewayException(`No se han podido obtener los festivos de ${year}: ${message}`);
+    }
+    return refuerzoShiftDetails(classifyDay(fromIsoDate(date), holidays, shiftConfig), shiftConfig);
   }
 
   private newRefuerzo(
@@ -348,8 +370,8 @@ export class RotaService {
     date: string,
     dayType: string,
     doctorId: string,
+    shift: ShiftDetails,
   ): RotaAssignmentEntity {
-    const shift = refuerzoShiftDetails(fromIsoDate(date), dayType as DayType);
     return assignmentRepository.create({
       rotaId,
       date,

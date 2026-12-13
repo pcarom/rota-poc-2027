@@ -22,7 +22,7 @@ export interface DoctorsFile {
   template: `
     <section class="doctor-pool">
       <ng-content select="[poolHeader]" />
-      <h3 class="pool-title">Grupo de médicos</h3>
+      <h3 class="pool-title">Grupo de profesionales</h3>
 
       <div class="pool-tabs">
         <button
@@ -56,7 +56,7 @@ export interface DoctorsFile {
       <div class="pool-actions">
         <div class="list-actions">
           <button class="btn-add-doctor" (click)="onAddDoctorClick()">
-            + Añadir médico
+            + Añadir profesional
           </button>
           <button
             class="btn-upload"

@@ -14,6 +14,7 @@ import { RotaStrategy0061792000000006 } from './migrations/1792000000006-006-rot
 import { RolesAndSpecialHolidays0071793000000007 } from './migrations/1793000000007-007-roles-and-special-holidays';
 import { Teams0081794000000008 } from './migrations/1794000000008-008-teams';
 import { RetireBalancedStrategy0091795000000009 } from './migrations/1795000000009-009-retire-balanced-strategy';
+import { TeamShiftConfig0101796000000010 } from './migrations/1796000000010-010-team-shift-config';
 
 const entities = [HolidayEntity, RotaEntity, RotaDoctorEntity, RotaAssignmentEntity, TeamEntity];
 const migrations = [
@@ -26,6 +27,7 @@ const migrations = [
   RolesAndSpecialHolidays0071793000000007,
   Teams0081794000000008,
   RetireBalancedStrategy0091795000000009,
+  TeamShiftConfig0101796000000010,
 ];
 
 export function createTypeOrmOptions(): TypeOrmModuleOptions {

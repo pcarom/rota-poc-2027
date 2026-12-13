@@ -95,7 +95,7 @@ describe('HTTP contract', () => {
     expect(allRotas.json().map((rota: { rota_type: string }) => rota.rota_type)).toEqual(['AC', 'AP']);
   });
 
-  it('las estadísticas de cada médico desglosan las horas de guardia y de refuerzo', async () => {
+  it('las estadísticas de cada profesional desglosan las horas de guardia y de refuerzo', async () => {
     const [ac, ap] = (await generate()).json();
 
     for (const rota of [ac, ap]) {
@@ -163,15 +163,15 @@ describe('HTTP contract', () => {
     expect(response.json().message).toMatch(/grupo/i);
   });
 
-  it('rechaza un médico que está en los dos grupos', async () => {
+  it('rechaza un profesional que está en los dos grupos', async () => {
     const response = await generate({ ap_pool: [...AP_POOL_17, AC_POOL_4[0]] });
     expect(response.statusCode).toBe(400);
     expect(response.json().message).toBe(
-      'Un médico sólo puede pertenecer a un grupo: doc-001 está en AC y en AP.',
+      'Un profesional sólo puede pertenecer a un grupo: doc-001 está en AC y en AP.',
     );
   });
 
-  it('devuelve doctor_order con los mismos médicos de cada grupo y lo conserva al consultar', async () => {
+  it('devuelve doctor_order con los mismos profesionales de cada grupo y lo conserva al consultar', async () => {
     const response = await generate();
     expect(response.statusCode).toBe(201);
     const [ac, ap] = response.json() as { doctor_order: string[] }[];
@@ -192,10 +192,10 @@ describe('HTTP contract', () => {
     expect(response.statusCode).toBe(400);
     expect(response.json().message).toEqual([
       'el año debe ser un número entero',
-      'el grupo de médicos AC debe ser una lista',
-      'cada médico del grupo AC debe ser un objeto válido',
-      'el grupo de médicos AP debe ser una lista',
-      'cada médico del grupo AP debe ser un objeto válido',
+      'el grupo de profesionales AC debe ser una lista',
+      'cada profesional del grupo AC debe ser un objeto válido',
+      'el grupo de profesionales AP debe ser una lista',
+      'cada profesional del grupo AP debe ser un objeto válido',
     ]);
   });
 
@@ -307,10 +307,10 @@ describe('HTTP contract', () => {
     expect(updatedAp.doctors.map((doctor) => doctor.doctor_id)).not.toContain(refuerzo.doctor_id);
   });
 
-  it('sustituye un refuerzo del otro grupo: sale de su cuadrante y entra como refuerzo en el del médico', async () => {
+  it('sustituye un refuerzo del otro grupo: sale de su cuadrante y entra como refuerzo en el del profesional', async () => {
     const [ac, ap] = (await generate()).json();
 
-    // Un día laborable con refuerzo AP en el que el médico AC elegido no tiene asignación.
+    // Un día laborable con refuerzo AP en el que el profesional AC elegido no tiene asignación.
     const apDay = (ap.schedule as ApiDay[]).find(
       (day) => day.day_type === 'weekday' && withRole(day, 'refuerzo').length === 1,
     )!;
@@ -368,7 +368,7 @@ describe('HTTP contract', () => {
       payload: { date: apDay.date, old_doctor_id: 'x', new_doctor_id: 'y', old_rota_type: 'ZZ' },
     });
     expect(invalidType.statusCode).toBe(400);
-    expect(invalidType.json().message).toEqual(['el grupo del médico saliente debe ser AC o AP']);
+    expect(invalidType.json().message).toEqual(['el grupo del profesional saliente debe ser AC o AP']);
   });
 
   it('supports adding a doctor to an existing day', async () => {
@@ -439,8 +439,21 @@ describe('HTTP contract', () => {
     expect(invalidBody.statusCode).toBe(400);
     expect(invalidBody.json().message).toEqual([
       'la fecha debe ser una fecha válida con formato AAAA-MM-DD',
-      'el identificador del médico debe ser una cadena de texto',
+      'el identificador del profesional debe ser una cadena de texto',
     ]);
+  });
+
+  it('responde 502 en español, no 500, si no puede obtener los festivos para el horario del refuerzo', async () => {
+    fetchSpy.mockRejectedValue(new Error('sin red'));
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/rota/2035/AC/add',
+      payload: { date: '2035-01-02', doctor_id: 'doc-1' },
+    });
+
+    expect(response.statusCode).toBe(502);
+    expect(response.json().message).toBe('No se han podido obtener los festivos de 2035: sin red');
   });
 
   it('cuenta el 31 de diciembre anterior, ahora siempre festivo especial, para el 1 de enero', async () => {
@@ -466,7 +479,7 @@ describe('HTTP contract', () => {
   });
 
   describe('horarios 2027: guardia única AC/AP y refuerzos propios', () => {
-    it('un sábado de 2027 tiene guardias AC y AP de 24h y dos refuerzos', async () => {
+    it('un sábado de 2027 tiene guardias AC y AP de 24h y un refuerzo', async () => {
       const [ac, ap] = (await generate({ year: 2027 })).json();
       // 2027-01-09 es sábado.
       const acDay = byDate(ac.schedule).get('2027-01-09')!;
@@ -476,7 +489,7 @@ describe('HTTP contract', () => {
       expect(apDay).toMatchObject({ duration_hours: 24, shift_start: '09:00', shift_end: '09:00+1' });
 
       const refuerzos = withRole(acDay, 'refuerzo').length + withRole(apDay, 'refuerzo').length;
-      expect(refuerzos).toBe(2);
+      expect(refuerzos).toBe(1);
     });
 
     it('un refuerzo añadido a mano en AP suma 7h un viernes y 12h un sábado', async () => {
@@ -498,7 +511,7 @@ describe('HTTP contract', () => {
       expect(hoursOf(fridayAddition.json(), fridayExtra.id)).toBe(fridayHoursBefore + 7);
 
       // 2027-01-09 es sábado (guardia AP de 24h desde 2027; el refuerzo sigue en 12h).
-      // Médico distinto del de arriba, para que su «antes» no arrastre el refuerzo del viernes.
+      // Profesional distinto del de arriba, para que su «antes» no arrastre el refuerzo del viernes.
       const saturday = apDays.get('2027-01-09')!;
       const saturdayExtra = AP_POOL_17.find(
         (doctor) => doctor.id !== fridayExtra.id && !saturday.doctors.some((ref) => ref.doctor_id === doctor.id),

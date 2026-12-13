@@ -38,7 +38,7 @@ import { RotaType } from '../../core/models/doctor.model';
             <span class="summary-value">{{ totalHours() }}h</span>
           </div>
           <div class="summary-row">
-            <span class="summary-label">Media por médico</span>
+            <span class="summary-label">Media por profesional</span>
             <span class="summary-value">{{ averageHours() }}h</span>
           </div>
           <div class="summary-row">
@@ -52,7 +52,7 @@ import { RotaType } from '../../core/models/doctor.model';
             </div>
           }
           <div class="summary-row">
-            <span class="summary-label">Médicos</span>
+            <span class="summary-label">Profesionales</span>
             <span class="summary-value">{{ stats().length }}</span>
           </div>
         </div>

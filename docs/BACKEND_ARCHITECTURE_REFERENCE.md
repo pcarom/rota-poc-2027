@@ -22,7 +22,7 @@ Este documento resume el backend NestJS actual ahora que la implementación en P
 - `src/config/` expone la configuración de la aplicación como `CITY`.
 - `src/database/` gestiona la configuración de TypeORM y las migraciones.
 - `src/holidays/` obtiene los festivos españoles, los filtra por ciudad/región y los almacena en caché.
-- `src/scheduling/` contiene el algoritmo de rota y el cálculo de estadísticas. `src/scheduling/single-wheel.ts` implementa el único método de asignación, la rueda única (`assignSingleWheel`; `wheels` y `balanced` están retiradas y ya no hay selector de método).
+- `src/scheduling/` contiene el algoritmo de rota y el cálculo de estadísticas. `src/scheduling/single-wheel.ts` implementa el único método de asignación, la rueda única (`assignSingleWheel`; `wheels` y `balanced` están retiradas y ya no hay selector de método). `src/scheduling/shift-config.ts` define la configuración de horarios por equipo (`ShiftConfig`, `DEFAULT_SHIFT_CONFIG`, `dayCategory`, `shiftFromRange`) de la que `shifts.ts` toma las horas desde 2027.
 - `src/rota/` gestiona la generación, recuperación, sustitución, exportación a Excel, entidades y mapeo de respuestas.
 - `src/teams/` gestiona los equipos (entidad `TeamEntity`, CRUD y lista de médicos). `TeamsService.resolveTeamId` traduce el `team_id` opcional de las rutas `/rota` (por defecto, el equipo principal) y `team-id.pipe.ts` valida el parámetro con mensajes en español.
 - `src/health/` proporciona el endpoint de liveness `/health`.
@@ -34,7 +34,7 @@ Este documento resume el backend NestJS actual ahora que la implementación en P
 - `GET /api/v1/holidays/:year` — lista todos los festivos del año (API + manuales + los especiales de sanidad, con `special: true`)
 - `POST /api/v1/holidays/:year` — marca una fecha como festivo manual
 - `DELETE /api/v1/holidays/:year/:date` — desmarca un festivo manual (solo si `source = 'manual'` y no es especial)
-- `GET /api/v1/teams` · `POST /api/v1/teams` · `PATCH /api/v1/teams/:teamId` · `PUT /api/v1/teams/:teamId/doctors` · `DELETE /api/v1/teams/:teamId`
+- `GET /api/v1/teams` · `POST /api/v1/teams` · `PATCH /api/v1/teams/:teamId` · `PUT /api/v1/teams/:teamId/doctors` · `PUT /api/v1/teams/:teamId/shift-config` · `DELETE /api/v1/teams/:teamId`
 - `POST /api/v1/rota/generate` — genera AC y AP a la vez (`{ year, ac_pool, ap_pool, team_id? }` → `[AC, AP]`; un `strategy` enviado se ignora). Todas las rutas `/rota` admiten `?team_id=` (por defecto, el equipo principal)
 - `GET /api/v1/rota/:year/:rotaType`
 - `GET /api/v1/rota/:year`
@@ -45,10 +45,10 @@ Este documento resume el backend NestJS actual ahora que la implementación en P
 
 ## Modelo de Datos
 
-- `teams`: equipos con nombre único y su lista de médicos (`doctors` JSON con `rota_type`).
+- `teams`: equipos con nombre único, su lista de médicos (`doctors` JSON con `rota_type`) y su configuración de horarios (`shift_config` JSON, la `ShiftConfig` de `scheduling/shift-config.ts`).
 - `rotas`: una rota persistida por `(equipo, año, tipo_rota)` más la instantánea del grupo original (`pool`), guardada en el orden con que se generó el cuadrante (el de la petición, que es el que muestra la interfaz al generar); el año siguiente lo lee para situar el arranque de sus ruedas.
 - `rota_doctors`: miembros del grupo normalizados para una rota.
-- `rota_assignments`: una fila por asignación. En AP, un festivo precedido de otro festivo (o, desde 2027, cualquier sábado) tiene dos filas por fecha (segundo refuerzo), cada una con distinto `doctor_id`. La columna `duration_hours` de la guardia es la misma en AC y AP para la misma fecha (duración del día calendario, en todos los años); sólo el refuerzo usa su propio horario (7h o 12h, `scheduling/shifts.ts`), que nunca coincide con el de la guardia del día.
+- `rota_assignments`: una fila por asignación. En AP, un día con dos refuerzos (festivo precedido de otro festivo o categoría configurada con 2, p. ej. el festivo especial) tiene dos filas por fecha (segundo refuerzo), cada una con distinto `doctor_id`. La columna `duration_hours` de la guardia es la misma en AC y AP para la misma fecha (duración del día calendario, en todos los años); sólo el refuerzo usa su propio horario (hasta 2026 7h o 12h; desde 2027 el de la `ShiftConfig` del equipo, `scheduling/shifts.ts`), que nunca coincide con el de la guardia del día.
 - `holidays`: filas de festivos en caché indexadas por `(año, ciudad, fecha)`. Contiene una columna `source ('api' | 'manual')` para distinguir los festivos obtenidos de la API externa de los creados por el usuario.
 
 Restricciones importantes:
@@ -69,5 +69,5 @@ Restricciones importantes:
 ## Notas Operativas
 
 - Producción y Docker usan migraciones MySQL mediante `npm run migration:run` o `npm run migration:run:dist`.
-- La respuesta de la API preserva el formato de turno nocturno con `+1` sólo cuando el turno realmente cruza medianoche (`formatShiftEnd`). Los refuerzos (15:00–22:00 y 10:00–22:00) se devuelven sin sufijo `+1`; la guardia (AC y AP) comparte siempre el mismo horario (`scheduling/shifts.ts`) y, según el tipo de día, sí puede llevar `+1`.
+- La respuesta de la API preserva el formato de turno nocturno con `+1` sólo cuando el turno realmente cruza medianoche (`formatShiftEnd`). Los refuerzos (que deben acabar el mismo día) se devuelven sin sufijo `+1`; la guardia (AC y AP) comparte siempre el mismo horario (`scheduling/shifts.ts`) y, según el tipo de día, sí puede llevar `+1`.
 - El backend no expone Swagger actualmente; el contrato estable está documentado en código y pruebas.

@@ -31,10 +31,10 @@ const CABECERA_CUADRANTE = [
   { header: 'Fecha', width: 12 },
   { header: 'Día', width: 11 },
   { header: 'Tipo de día', width: 13 },
-  { header: 'Médico AC', width: 24 },
+  { header: 'Profesional AC', width: 24 },
   { header: 'Horario AC', width: 15 },
   { header: 'Horas AC', width: 10 },
-  { header: 'Médico AP', width: 24 },
+  { header: 'Profesional AP', width: 24 },
   { header: 'Horario AP', width: 15 },
   { header: 'Horas AP', width: 10 },
   { header: 'Refuerzos', width: 44 },
@@ -43,7 +43,7 @@ const CABECERA_CUADRANTE = [
 ];
 
 const CABECERA_ESTADISTICAS = [
-  { header: 'Médico', width: 26 },
+  { header: 'Profesional', width: 26 },
   { header: 'Horas guardia', width: 13 },
   { header: 'Horas refuerzo', width: 14 },
   { header: 'Horas totales', width: 15 },
@@ -72,7 +72,7 @@ const CABECERA_DIAS = [
   { header: 'Tipo de día', width: 13 },
   { header: 'Semana', width: 9 },
   { header: 'Mes', width: 8 },
-  { header: 'Médico', width: 24 },
+  { header: 'Profesional', width: 24 },
   { header: 'Papel', width: 12 },
   { header: 'Horario', width: 16 },
   { header: 'Horas guardia', width: 13 },
@@ -81,7 +81,7 @@ const CABECERA_DIAS = [
 ];
 
 const CABECERA_SEMANAS = [
-  { header: 'Médico', width: 24 },
+  { header: 'Profesional', width: 24 },
   { header: 'Semana', width: 9 },
   { header: 'Desde', width: 12 },
   { header: 'Hasta', width: 12 },
@@ -93,7 +93,7 @@ const CABECERA_SEMANAS = [
 ];
 
 const CABECERA_MESES = [
-  { header: 'Médico', width: 24 },
+  { header: 'Profesional', width: 24 },
   { header: 'Mes', width: 8 },
   { header: 'Guardias', width: 10 },
   { header: 'Horas guardia', width: 13 },
@@ -362,7 +362,7 @@ export class RotaExportService {
     for (const bloque of bloques) {
       sheet.addRow([bloque.tipo]).font = { bold: true };
       sheet.addRow([
-        'Médico',
+        'Profesional',
         'Guardias',
         'Horas guardia',
         'Refuerzos',

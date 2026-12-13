@@ -1,5 +1,6 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
+import { DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../../src/scheduling/shift-config';
 import { AC_POOL_4, AP_POOL_17, HOLIDAY_API_RESPONSE, YEAR_2026 } from '../helpers/fixtures';
 import { createTestApp } from '../helpers/test-app';
 
@@ -9,6 +10,8 @@ const TEAM_DOCTORS = [
   { id: 'doc-001', name: 'Dr. García', department: 'Medicina General', rota_type: 'AC' },
   { id: 'doc-021', name: 'Dr. Navarro', department: 'Urgencias', rota_type: 'AP' },
 ];
+
+type TeamBody = { id: number; name: string; doctors: unknown[]; shift_config: ShiftConfig };
 
 describe('Equipos', () => {
   let app: NestFastifyApplication;
@@ -34,13 +37,13 @@ describe('Equipos', () => {
   async function listTeams() {
     const response = await app.inject({ method: 'GET', url: '/api/v1/teams' });
     expect(response.statusCode).toBe(200);
-    return response.json() as { id: number; name: string; doctors: unknown[] }[];
+    return response.json() as TeamBody[];
   }
 
   async function createTeam(name: string) {
     const response = await app.inject({ method: 'POST', url: '/api/v1/teams', payload: { name } });
     expect(response.statusCode).toBe(201);
-    return response.json() as { id: number; name: string; doctors: unknown[] };
+    return response.json() as TeamBody;
   }
 
   async function generate(teamId?: number) {
@@ -51,14 +54,21 @@ describe('Equipos', () => {
     });
   }
 
-  it('siempre hay al menos un equipo: el equipo principal, sin médicos', async () => {
+  it('siempre hay al menos un equipo: el equipo principal, sin profesionales', async () => {
     const teams = await listTeams();
-    expect(teams).toEqual([{ id: expect.any(Number), name: DEFAULT_TEAM_NAME, doctors: [] }]);
+    expect(teams).toEqual([
+      { id: expect.any(Number), name: DEFAULT_TEAM_NAME, doctors: [], shift_config: DEFAULT_SHIFT_CONFIG },
+    ]);
   });
 
   it('crea, renombra y lista equipos por orden de creación', async () => {
     const created = await createTeam('Urgencias Norte');
-    expect(created).toEqual({ id: expect.any(Number), name: 'Urgencias Norte', doctors: [] });
+    expect(created).toEqual({
+      id: expect.any(Number),
+      name: 'Urgencias Norte',
+      doctors: [],
+      shift_config: DEFAULT_SHIFT_CONFIG,
+    });
 
     const renamed = await app.inject({
       method: 'PATCH',
@@ -93,7 +103,7 @@ describe('Equipos', () => {
     expect(duplicated.json().message).toBe(`Ya existe un equipo llamado «${DEFAULT_TEAM_NAME}».`);
   });
 
-  it('sustituye la lista de médicos de un equipo', async () => {
+  it('sustituye la lista de profesionales de un equipo', async () => {
     const [team] = await listTeams();
     const response = await app.inject({
       method: 'PUT',
@@ -101,30 +111,35 @@ describe('Equipos', () => {
       payload: { doctors: TEAM_DOCTORS },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ id: team.id, name: DEFAULT_TEAM_NAME, doctors: TEAM_DOCTORS });
+    expect(response.json()).toEqual({
+      id: team.id,
+      name: DEFAULT_TEAM_NAME,
+      doctors: TEAM_DOCTORS,
+      shift_config: DEFAULT_SHIFT_CONFIG,
+    });
     expect((await listTeams())[0].doctors).toEqual(TEAM_DOCTORS);
   });
 
-  it('valida la lista de médicos con mensajes en español', async () => {
+  it('valida la lista de profesionales con mensajes en español', async () => {
     const [team] = await listTeams();
     const put = (doctors: unknown) =>
       app.inject({ method: 'PUT', url: `/api/v1/teams/${team.id}/doctors`, payload: { doctors } });
 
     const notList = await put('no');
     expect(notList.statusCode).toBe(400);
-    expect(notList.json().message).toContain('la lista de médicos debe ser una lista');
+    expect(notList.json().message).toContain('la lista de profesionales debe ser una lista');
 
     const empty = await put([]);
     expect(empty.statusCode).toBe(400);
-    expect(empty.json().message).toContain('la lista de médicos no puede estar vacía');
+    expect(empty.json().message).toContain('la lista de profesionales no puede estar vacía');
 
     const badGroup = await put([{ ...TEAM_DOCTORS[0], rota_type: 'XX' }]);
     expect(badGroup.statusCode).toBe(400);
-    expect(badGroup.json().message).toContain('doctors.0.el grupo del médico debe ser AC o AP');
+    expect(badGroup.json().message).toContain('doctors.0.el grupo del profesional debe ser AC o AP');
 
     const duplicated = await put([TEAM_DOCTORS[0], { ...TEAM_DOCTORS[1], id: TEAM_DOCTORS[0].id }]);
     expect(duplicated.statusCode).toBe(400);
-    expect(duplicated.json().message).toBe('Hay médicos con el identificador repetido: doc-001.');
+    expect(duplicated.json().message).toBe('Hay profesionales con el identificador repetido: doc-001.');
   });
 
   it('devuelve 404 en español para un equipo inexistente', async () => {
@@ -215,5 +230,182 @@ describe('Equipos', () => {
     const recreated = await createTeam('Urgencias Norte');
     const rotas = await app.inject({ method: 'GET', url: `/api/v1/rota/2026?team_id=${recreated.id}` });
     expect(rotas.statusCode).toBe(404);
+  });
+
+  describe('configuración de horarios', () => {
+    const customConfig = (): ShiftConfig => {
+      const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
+      config.saturday.refuerzo = { start: '09:00', end: '15:00' };
+      return config;
+    };
+    const putConfig = (teamId: number | string, payload: unknown) =>
+      app.inject({ method: 'PUT', url: `/api/v1/teams/${teamId}/shift-config`, payload: payload as object });
+    const withoutCategory = (category: string) => {
+      const { [category as keyof ShiftConfig]: _removed, ...rest } = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
+      return rest;
+    };
+    // Ningún mensaje puede llegar en inglés: los de class-validator por defecto contienen estas palabras.
+    const expectSpanishMessages = (message: string | string[]) => {
+      const messages = Array.isArray(message) ? message : [message];
+      expect(messages.length).toBeGreaterThan(0);
+      for (const text of messages) {
+        expect(text).not.toMatch(/\b(must|should|be an?|property|integer)\b/);
+      }
+    };
+
+    it('un equipo nuevo parte de los valores por defecto', async () => {
+      const [main] = await listTeams();
+      expect(main.shift_config).toEqual(DEFAULT_SHIFT_CONFIG);
+    });
+
+    it('PUT válido persiste la configuración y la devuelve', async () => {
+      const [main] = await listTeams();
+      const response = await putConfig(main.id, customConfig());
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        id: main.id,
+        name: DEFAULT_TEAM_NAME,
+        doctors: [],
+        shift_config: customConfig(),
+      });
+      expect((await listTeams())[0].shift_config).toEqual(customConfig());
+    });
+
+    it('no guarda claves ajenas a la configuración', async () => {
+      const [main] = await listTeams();
+      const config = customConfig();
+      const payload = {
+        ...config,
+        extra: 1,
+        saturday: { ...config.saturday, extra: 1, refuerzo: { ...config.saturday.refuerzo, extra: 1 } },
+      };
+      const response = await putConfig(main.id, payload);
+      expect(response.statusCode).toBe(200);
+      expect((await listTeams())[0].shift_config).toEqual(customConfig());
+    });
+
+    it('la configuración es de cada equipo', async () => {
+      const [main] = await listTeams();
+      const other = await createTeam('Alicante Sur');
+      await putConfig(main.id, customConfig());
+      expect((await listTeams()).find((team) => team.id === other.id)!.shift_config).toEqual(DEFAULT_SHIFT_CONFIG);
+    });
+
+    it('rechaza una hora que no es en punto', async () => {
+      const [main] = await listTeams();
+      const config = customConfig();
+      config.saturday.refuerzo.start = '09:30';
+      const response = await putConfig(main.id, config);
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toEqual([expect.stringContaining('La hora de inicio debe ser una hora en punto con formato HH:00.')]);
+      expectSpanishMessages(response.json().message);
+    });
+
+    it('rechaza un número de refuerzos distinto de 1 o 2', async () => {
+      const [main] = await listTeams();
+      const config = customConfig();
+      config.friday.refuerzos = 3;
+      const response = await putConfig(main.id, config);
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toEqual([expect.stringContaining('El número de refuerzos debe ser 1 o 2.')]);
+      expectSpanishMessages(response.json().message);
+    });
+
+    it('un número de refuerzos que no es un número devuelve un solo mensaje', async () => {
+      const [main] = await listTeams();
+      const config = customConfig();
+      (config.friday as unknown as { refuerzos: unknown }).refuerzos = 'x';
+      const response = await putConfig(main.id, config);
+      expect(response.statusCode).toBe(400);
+      const messages = (response.json().message as string[]).filter((message) => message.includes('número de refuerzos'));
+      expect(messages).toHaveLength(1);
+    });
+
+    it('rechaza una configuración a la que le falta una categoría', async () => {
+      const [main] = await listTeams();
+      const response = await putConfig(main.id, withoutCategory('sunday'));
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toEqual(['Falta la configuración de Domingo.']);
+      expectSpanishMessages(response.json().message);
+    });
+
+    it('rechaza un cuerpo vacío con mensajes en español', async () => {
+      const [main] = await listTeams();
+      const response = await putConfig(main.id, {});
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toHaveLength(6);
+      expectSpanishMessages(response.json().message);
+    });
+
+    it('rechaza un refuerzo que cruza la medianoche', async () => {
+      const [main] = await listTeams();
+      const config = customConfig();
+      config.saturday.refuerzo = { start: '20:00', end: '02:00' };
+      const response = await putConfig(main.id, config);
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toBe('El refuerzo de «Sábado» debe terminar después de empezar, el mismo día.');
+      expect((await listTeams())[0].shift_config).toEqual(DEFAULT_SHIFT_CONFIG);
+    });
+
+    it('equipo inexistente: 404; identificador no numérico: 400', async () => {
+      const missing = await putConfig(9999, customConfig());
+      expect(missing.statusCode).toBe(404);
+      expect(missing.json().message).toBe('No se ha encontrado el equipo 9999.');
+      expect((await putConfig('abc', customConfig())).statusCode).toBe(400);
+    });
+
+    it('al generar 2027 se usa la configuración del equipo: refuerzo de sábado de 6h y uno por sábado no festivo', async () => {
+      const [main] = await listTeams();
+      await putConfig(main.id, customConfig());
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v1/rota/generate',
+        payload: { year: 2027, ac_pool: AC_POOL_4, ap_pool: AP_POOL_17, team_id: main.id },
+      });
+      expect(response.statusCode).toBe(201);
+      const [ac, ap] = response.json();
+
+      type Day = { date: string; doctors: { role: string; duration_hours: number; shift_start: string; shift_end: string }[] };
+      const acDays = new Map<string, Day>(ac.schedule.map((day: Day) => [day.date, day]));
+      let saturdays = 0;
+      for (const day of ap.schedule as Day[]) {
+        const date = new Date(`${day.date}T00:00:00.000Z`);
+        // Los sábados festivos y los festivos especiales (25-12-2027) usan la categoría festivo.
+        if (date.getUTCDay() !== 6 || ['2027-05-01', '2027-12-25'].includes(day.date)) {
+          continue;
+        }
+        saturdays += 1;
+        const refuerzos = [...day.doctors, ...acDays.get(day.date)!.doctors].filter((doctor) => doctor.role === 'refuerzo');
+        expect(refuerzos).toHaveLength(1);
+        expect(refuerzos[0]).toMatchObject({ duration_hours: 6, shift_start: '09:00', shift_end: '15:00' });
+      }
+      expect(saturdays).toBeGreaterThan(40);
+    });
+
+    it('un refuerzo añadido a mano usa el horario configurado del equipo', async () => {
+      const [main] = await listTeams();
+      await putConfig(main.id, customConfig());
+      const generated = await app.inject({
+        method: 'POST',
+        url: '/api/v1/rota/generate',
+        payload: { year: 2027, ac_pool: AC_POOL_4, ap_pool: AP_POOL_17, team_id: main.id },
+      });
+      const busy = generated
+        .json()[1]
+        .schedule.find((entry: { date: string }) => entry.date === '2027-01-16')
+        .doctors.map((doctor: { doctor_id: string }) => doctor.doctor_id);
+      const extra = AP_POOL_17.find((doctor) => !busy.includes(doctor.id))!;
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/v1/rota/2027/AP/add?team_id=${main.id}`,
+        payload: { date: '2027-01-16', doctor_id: extra.id },
+      });
+      expect(response.statusCode).toBe(200);
+      const day = response.json().schedule.find((entry: { date: string }) => entry.date === '2027-01-16');
+      const added = day.doctors.find(
+        (doctor: { doctor_id: string; role: string }) => doctor.doctor_id === extra.id && doctor.role === 'refuerzo',
+      );
+      expect(added).toMatchObject({ duration_hours: 6, shift_start: '09:00', shift_end: '15:00' });
+    });
   });
 });

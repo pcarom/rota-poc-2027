@@ -181,7 +181,7 @@ export function assignSingleWheel(
 
     if (size < required) {
       throw new InfeasiblePoolError(
-        `No hay suficientes médicos elegibles el ${currentDate}. El grupo es demasiado pequeño.`,
+        `No hay suficientes profesionales elegibles el ${currentDate}. El grupo es demasiado pequeño.`,
       );
     }
 
@@ -213,7 +213,7 @@ export function assignSingleWheel(
         }
         if (chosen.length < target) {
           throw new InfeasiblePoolError(
-            `No hay suficientes médicos elegibles el ${currentDate}. El grupo es demasiado pequeño.`,
+            `No hay suficientes profesionales elegibles el ${currentDate}. El grupo es demasiado pequeño.`,
           );
         }
         return;

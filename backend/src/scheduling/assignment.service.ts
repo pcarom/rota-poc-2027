@@ -6,7 +6,8 @@ import {
   buildWheelContinuation,
 } from './continuation';
 import { InfeasiblePoolError } from './errors';
-import { SATURDAY_WEEKDAY, refuerzoShiftDetails, usesShifts2027 } from './shifts';
+import { ShiftConfig, dayCategory } from './shift-config';
+import { refuerzoShiftDetails, usesShifts2027 } from './shifts';
 import { calculateStats } from './stats.service';
 import { assignSingleWheel } from './single-wheel';
 import {
@@ -32,27 +33,28 @@ const MONTH_NAMES = [
 ];
 
 /**
- * Refuerzos del día: 2 en un festivo especial de sanidad, en cualquier sábado desde
- * 2027 (sea festivo o no) o en un festivo cuyo día anterior también es festivo; si no,
- * 1. Sin `previousDay` (1 de enero cuando no se conoce el 31 de diciembre anterior) el
- * día anterior es festivo si cae en domingo o es un festivo especial.
+ * Refuerzos del día, nunca más de 2. Antes de 2027: 2 en un festivo especial de sanidad o
+ * en un festivo cuyo día anterior también es festivo; si no, 1. Desde 2027 los fija la
+ * configuración del equipo para la categoría del día, salvo el segundo de dos festivos
+ * consecutivos, que siempre lleva 2. Sin `previousDay` (1 de enero cuando no se conoce el
+ * 31 de diciembre anterior) el día anterior es festivo si cae en domingo o es un festivo
+ * especial.
  */
-export function refuerzosForDay(day: DayInfo, previousDay?: DayInfo): number {
-  if (day.specialHoliday) {
-    return 2;
-  }
-  if (usesShifts2027(day.date) && day.date.getUTCDay() === SATURDAY_WEEKDAY) {
-    return 2;
-  }
+export function refuerzosForDay(
+  day: DayInfo,
+  previousDay: DayInfo | undefined,
+  config: ShiftConfig,
+): number {
+  const configured = usesShifts2027(day.date) ? config[dayCategory(day)].refuerzos : day.specialHoliday ? 2 : 1;
   if (day.dayType !== 'holiday') {
-    return 1;
+    return configured;
   }
   const previousDate = addDays(toIsoDate(day.date), -1);
   const previousIsHoliday = previousDay
     ? previousDay.dayType === 'holiday'
     : getIsoWeekday(previousDate) === SUNDAY_ISO_WEEKDAY || isSanidadSpecialHoliday(previousDate);
 
-  return previousIsHoliday ? 2 : 1;
+  return previousIsHoliday ? 2 : configured;
 }
 
 export function computeDoctorsPerDay(
@@ -101,20 +103,21 @@ function assignRota(
   rotaType: RotaType,
   pool: DoctorInput[],
   dayClassifications: DayInfo[],
+  shiftConfig: ShiftConfig,
   dayBeforeYear: DayInfo | undefined,
   reservedRefuerzosByDay: number[] = [],
   previous?: PreviousYearRota,
   previousDays: DayInfo[] = [],
 ): AssignedRota {
   if (pool.length < 1) {
-    throw new InfeasiblePoolError(`El grupo debe tener al menos 1 médico (tiene ${pool.length}).`);
+    throw new InfeasiblePoolError(`El grupo debe tener al menos 1 profesional (tiene ${pool.length}).`);
   }
 
   const refuerzosByDay = dayClassifications.map((day, index) =>
     rotaType === 'AP'
       ? Math.max(
           0,
-          refuerzosForDay(day, dayClassifications[index - 1] ?? dayBeforeYear) -
+          refuerzosForDay(day, dayClassifications[index - 1] ?? dayBeforeYear, shiftConfig) -
             (reservedRefuerzosByDay[index] ?? 0),
         )
       : 0,
@@ -125,7 +128,7 @@ function assignRota(
   const minPool = peakDoctorsPerDay * 2;
   if (pool.length < minPool) {
     throw new InfeasiblePoolError(
-      `El grupo de ${pool.length} médicos es demasiado pequeño para ${rotaType}. Se necesitan al menos ${minPool} médicos (${peakDoctorsPerDay} por día × 2 por la rotación del día de descanso).`,
+      `El grupo de ${pool.length} profesionales es demasiado pequeño para ${rotaType}. Se necesitan al menos ${minPool} profesionales (${peakDoctorsPerDay} por día × 2 por la rotación del día de descanso).`,
     );
   }
 
@@ -152,7 +155,7 @@ function assignRota(
         // refuerzo), así que sin este horario propio el refuerzo heredaría el de la
         // guardia del día.
         const refuerzoShift =
-          role === 'refuerzo' ? refuerzoShiftDetails(dayInfo.date, dayInfo.dayType) : undefined;
+          role === 'refuerzo' ? refuerzoShiftDetails(dayInfo, shiftConfig) : undefined;
         return {
           doctorId: doctor.id,
           doctorName: doctor.name,
@@ -184,12 +187,13 @@ function assignRota(
 function planAcRefuerzos(
   acRota: AssignedRota,
   dayClassifications: DayInfo[],
+  shiftConfig: ShiftConfig,
   dayBeforeYear: DayInfo | undefined,
 ): { reservedByDay: number[]; warnings: string[] } {
   const { schedule, pool, restingOnFirstDay } = acRota;
   const indexByDate = new Map(schedule.map((day, index) => [toIsoDate(day.date), index]));
   const capacity = dayClassifications.map((day, index) =>
-    refuerzosForDay(day, dayClassifications[index - 1] ?? dayBeforeYear),
+    refuerzosForDay(day, dayClassifications[index - 1] ?? dayBeforeYear, shiftConfig),
   );
   const reservedByDay = schedule.map(() => 0);
   const hasDoctor = (index: number | undefined, doctorId: string): boolean =>
@@ -244,7 +248,7 @@ function planAcRefuerzos(
         }
 
         const refuerzoDay = schedule[refuerzoIndex];
-        const shift = refuerzoShiftDetails(refuerzoDay.date, refuerzoDay.dayType);
+        const shift = refuerzoShiftDetails(refuerzoDay, shiftConfig);
         refuerzoDay.doctors.push({
           doctorId: doctor.id,
           doctorName: doctor.name,
@@ -264,7 +268,7 @@ function planAcRefuerzos(
   const warnings =
     shortfalls.length > 0
       ? [
-          `No hay hueco para más refuerzos y algunos médicos AC quedan por debajo de ${AC_MIN_HOURS_MONTH}h en el mes: ${shortfalls.join('; ')}.`,
+          `No hay hueco para más refuerzos y algunos profesionales AC quedan por debajo de ${AC_MIN_HOURS_MONTH}h en el mes: ${shortfalls.join('; ')}.`,
         ]
       : [];
 
@@ -296,12 +300,12 @@ function finalizeRota(rota: AssignedRota, extraWarnings: string[] = []): RotaSch
       const missingHours = shortfalls.reduce((sum, value) => sum + value, 0);
       const cause =
         totalCapacityHours < totalTargetHours
-          ? `El grupo de ${pool.length} médicos es demasiado grande para ${rotaType}: el objetivo de ${totalTargetHours}h supera la capacidad anual de cobertura de ${totalCapacityHours}h. `
+          ? `El grupo de ${pool.length} profesionales es demasiado grande para ${rotaType}: el objetivo de ${totalTargetHours}h supera la capacidad anual de cobertura de ${totalCapacityHours}h. `
           : '';
       const below =
         shortfalls.length === 1
-          ? '1 médico queda'
-          : `${shortfalls.length} médicos quedan`;
+          ? '1 profesional queda'
+          : `${shortfalls.length} profesionales quedan`;
       warnings.push(
         `${cause}${below} por debajo del mínimo de ${AC_MIN_HOURS_YEAR}h; faltan ${missingHours}h en total.`,
       );
@@ -315,12 +319,12 @@ function finalizeRota(rota: AssignedRota, extraWarnings: string[] = []): RotaSch
       const minDoctors = Math.ceil(totalCapacityHours / AP_MAX_HOURS_YEAR);
       const cause =
         totalCapacityHours > totalTargetHours
-          ? `El grupo de ${pool.length} médicos es demasiado pequeño para ${rotaType}: la cobertura anual de ${totalCapacityHours}h supera el máximo de ${AP_MAX_HOURS_YEAR}h por médico (se necesitan al menos ${minDoctors} médicos). `
+          ? `El grupo de ${pool.length} profesionales es demasiado pequeño para ${rotaType}: la cobertura anual de ${totalCapacityHours}h supera el máximo de ${AP_MAX_HOURS_YEAR}h por profesional (se necesitan al menos ${minDoctors} profesionales). `
           : '';
       const above =
         excesses.length === 1
-          ? '1 médico queda'
-          : `${excesses.length} médicos quedan`;
+          ? '1 profesional queda'
+          : `${excesses.length} profesionales quedan`;
       warnings.push(
         `${cause}${above} por encima del máximo de ${AP_MAX_HOURS_YEAR}h; sobran ${excessHours}h en total.`,
       );
@@ -349,6 +353,7 @@ export function generateRota(
   rotaType: RotaType,
   pool: DoctorInput[],
   dayClassifications: DayInfo[],
+  shiftConfig: ShiftConfig,
   dayBeforeYear?: DayInfo,
 ): RotaSchedule {
   return finalizeRota(
@@ -357,6 +362,7 @@ export function generateRota(
       rotaType,
       pool,
       dayClassifications,
+      shiftConfig,
       dayBeforeYear,
       [],
     ),
@@ -377,6 +383,7 @@ export function generateRotas(
   acPool: DoctorInput[],
   apPool: DoctorInput[],
   dayClassifications: DayInfo[],
+  shiftConfig: ShiftConfig,
   dayBeforeYear?: DayInfo,
   previousYear?: PreviousYear,
 ): { ac: RotaSchedule; ap: RotaSchedule } {
@@ -385,17 +392,19 @@ export function generateRotas(
     'AC',
     acPool,
     dayClassifications,
+    shiftConfig,
     dayBeforeYear,
     [],
     previousYear?.ac,
     previousYear?.days,
   );
-  const { reservedByDay, warnings } = planAcRefuerzos(acRota, dayClassifications, dayBeforeYear);
+  const { reservedByDay, warnings } = planAcRefuerzos(acRota, dayClassifications, shiftConfig, dayBeforeYear);
   const apRota = assignRota(
     year,
     'AP',
     apPool,
     dayClassifications,
+    shiftConfig,
     dayBeforeYear,
     reservedByDay,
     previousYear?.ap,

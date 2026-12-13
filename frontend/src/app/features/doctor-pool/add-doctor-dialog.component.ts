@@ -8,7 +8,7 @@ import { Doctor, RotaType } from '../../core/models/doctor.model';
   imports: [ReactiveFormsModule],
   template: `
     <div class="add-doctor-dialog">
-      <h4 class="dialog-title">Añadir nuevo médico ({{ defaultRotaType() }})</h4>
+      <h4 class="dialog-title">Añadir nuevo profesional ({{ defaultRotaType() }})</h4>
       <form [formGroup]="form" (ngSubmit)="onSubmit()">
         <div class="form-field">
           <label for="name">Nombre</label>

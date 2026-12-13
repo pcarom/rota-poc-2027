@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 import { Doctor } from '../models/doctor.model';
-import { Team } from '../models/team.model';
+import { ShiftConfig, Team } from '../models/team.model';
 
 const SELECTED_TEAM_KEY = 'rota.selectedTeamId';
 
@@ -35,6 +35,13 @@ export class TeamsService {
   setDoctors(teamId: number, doctors: Doctor[]): Observable<Team> {
     return this.http
       .put<Team>(`/api/v1/teams/${teamId}/doctors`, { doctors })
+      .pipe(tap((team) => this.replace(team)));
+  }
+
+  /** Sustituye los horarios y la dotación de refuerzos del equipo (se aplican a los cuadrantes de 2027 en adelante). */
+  updateShiftConfig(teamId: number, config: ShiftConfig): Observable<Team> {
+    return this.http
+      .put<Team>(`/api/v1/teams/${teamId}/shift-config`, config)
       .pipe(tap((team) => this.replace(team)));
   }
 

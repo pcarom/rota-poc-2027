@@ -1,3 +1,4 @@
+import { DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../../src/scheduling/shift-config';
 import {
   CITY,
   HOLIDAY_API_RESPONSE,
@@ -12,17 +13,17 @@ describe('Holiday service', () => {
     const sunday = new Date('2026-01-04');
     const weekday = new Date('2026-01-05');
 
-    expect(classifyDay(saturdayHoliday, new Set([saturdayHoliday]))).toMatchObject({
+    expect(classifyDay(saturdayHoliday, new Set([saturdayHoliday]), DEFAULT_SHIFT_CONFIG)).toMatchObject({
       dayType: 'holiday',
       durationHours: 23,
       shiftStart: '09:00',
       shiftEnd: '08:00+1',
     });
-    expect(classifyDay(sunday, new Set())).toMatchObject({
+    expect(classifyDay(sunday, new Set(), DEFAULT_SHIFT_CONFIG)).toMatchObject({
       dayType: 'holiday',
       durationHours: 23,
     });
-    expect(classifyDay(weekday, new Set())).toMatchObject({
+    expect(classifyDay(weekday, new Set(), DEFAULT_SHIFT_CONFIG)).toMatchObject({
       dayType: 'weekday',
       durationHours: 17,
       shiftStart: '15:00',
@@ -32,7 +33,7 @@ describe('Holiday service', () => {
 
   it('trata los festivos especiales de sanidad como festivos aunque no estén en el calendario', () => {
     for (const iso of ['2026-01-01', '2026-01-06', '2026-12-24', '2026-12-25', '2026-12-31']) {
-      expect(classifyDay(new Date(iso), new Set())).toMatchObject({
+      expect(classifyDay(new Date(iso), new Set(), DEFAULT_SHIFT_CONFIG)).toMatchObject({
         dayType: 'holiday',
         publicHoliday: true,
         specialHoliday: true,
@@ -40,11 +41,29 @@ describe('Holiday service', () => {
         shiftStart: '09:00',
       });
     }
-    expect(classifyDay(new Date('2026-12-26'), new Set()).specialHoliday).toBeFalsy();
+    expect(classifyDay(new Date('2026-12-26'), new Set(), DEFAULT_SHIFT_CONFIG).specialHoliday).toBeFalsy();
+  });
+
+  it('desde 2027 la guardia sale de la configuración del equipo y un sábado festivo cuenta como festivo', () => {
+    const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
+    config.friday.guardia = { start: '14:00', end: '10:00' };
+    const saturdayHoliday = new Date('2027-05-01');
+
+    expect(classifyDay(new Date('2027-01-08'), new Set(), config)).toMatchObject({
+      dayType: 'weekday',
+      durationHours: 20,
+      shiftStart: '14:00',
+      shiftEnd: '10:00+1',
+    });
+    expect(classifyDay(saturdayHoliday, new Set([saturdayHoliday]), config)).toMatchObject({
+      dayType: 'holiday',
+      durationHours: 23,
+    });
+    expect(classifyDay(new Date('2027-01-09'), new Set(), config)).toMatchObject({ dayType: 'saturday', durationHours: 24 });
   });
 
   it('classifies an entire year into 365 days', () => {
-    const days = classifyYear(2026, new Set([new Date('2026-01-01'), new Date('2026-01-06')]));
+    const days = classifyYear(2026, new Set([new Date('2026-01-01'), new Date('2026-01-06')]), DEFAULT_SHIFT_CONFIG);
 
     expect(days).toHaveLength(365);
     expect(days[0]).toMatchObject({ dayType: 'holiday', durationHours: 23 });

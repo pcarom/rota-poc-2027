@@ -65,7 +65,7 @@ export interface DayContextMenuEvent {
                   class="doctor-pill refuerzo clickable"
                   [class.refuerzo-ac]="ref.fromAc"
                   [class.refuerzo-ap]="!ref.fromAc"
-                  [attr.title]="ref.fromAc ? 'Refuerzo de un médico AC para completar sus horas del mes' : null"
+                  [attr.title]="ref.fromAc ? 'Refuerzo de un profesional AC para completar sus horas del mes' : null"
                   (click)="onDoctorClick($event, ref.doctor)"
                 >{{ ref.doctor.doctor_name }}@if (ref.fromAc) { (AC)}</span>
               }

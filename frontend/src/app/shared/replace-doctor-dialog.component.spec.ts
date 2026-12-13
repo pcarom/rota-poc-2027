@@ -56,7 +56,7 @@ describe('ReplaceDoctorDialogComponent', () => {
     expect(added).toBe(1);
   });
 
-  it('emite selected con el médico y su grupo', () => {
+  it('emite selected con el profesional y su grupo', () => {
     const fixture = createDialog();
     const choices: unknown[] = [];
     fixture.componentInstance.selected.subscribe((c) => choices.push(c));

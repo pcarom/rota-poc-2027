@@ -201,7 +201,7 @@ describe('DayCellComponent', () => {
     expect(refuerzos[1].classList.contains('refuerzo-ac')).toBe(true);
     expect(refuerzos[1].classList.contains('refuerzo-ap')).toBe(false);
     expect(refuerzos[1].getAttribute('title')).toBe(
-      'Refuerzo de un médico AC para completar sus horas del mes',
+      'Refuerzo de un profesional AC para completar sus horas del mes',
     );
     // La guardia AP ya no lleva el prefijo de refuerzo.
     expect(fixture.nativeElement.querySelector('.ap-section .doctor-pill').classList.contains('refuerzo')).toBe(false);

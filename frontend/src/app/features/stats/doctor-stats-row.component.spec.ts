@@ -96,7 +96,7 @@ describe('DoctorStatsRowComponent', () => {
     expect(monthHours.textContent).toContain('0h');
   });
 
-  it('muestra las horas faltantes cuando el médico no alcanza el objetivo', () => {
+  it('muestra las horas faltantes cuando el profesional no alcanza el objetivo', () => {
     fixture.componentRef.setInput('stats', {
       ...mockStats,
       total_hours: 138,
@@ -111,7 +111,7 @@ describe('DoctorStatsRowComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Faltan');
   });
 
-  it('no muestra horas faltantes cuando el médico alcanza el objetivo', () => {
+  it('no muestra horas faltantes cuando el profesional alcanza el objetivo', () => {
     fixture.componentRef.setInput('stats', {
       ...mockStats,
       target_hours: 1620,
@@ -138,7 +138,7 @@ describe('DoctorStatsRowComponent', () => {
     expect(fixture.nativeElement.querySelector('.stat-value.negative')).toBeFalsy();
   });
 
-  it('en AP muestra las horas sobrantes cuando el médico supera el máximo', () => {
+  it('en AP muestra las horas sobrantes cuando el profesional supera el máximo', () => {
     fixture.componentRef.setInput('rotaType', 'AP');
     fixture.componentRef.setInput('stats', {
       ...mockStats,
@@ -172,7 +172,7 @@ describe('DoctorStatsRowComponent', () => {
     expect(holidayBadge.textContent).toContain('4');
   });
 
-  it('muestra la insignia de refuerzos sólo si el médico ha hecho alguno', () => {
+  it('muestra la insignia de refuerzos sólo si el profesional ha hecho alguno', () => {
     fixture.componentRef.setInput('stats', mockStats);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.shift-badge.refuerzo')).toBeNull();
