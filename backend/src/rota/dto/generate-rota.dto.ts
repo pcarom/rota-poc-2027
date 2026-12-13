@@ -12,7 +12,7 @@ export class DoctorInputDto {
   department!: string;
 }
 
-/** Genera de una vez los cuadrantes AC y AP del año. */
+/** Genera de una vez los cuadrantes AC y AP del periodo que empieza el 1 de febrero de `year`. */
 export class GenerateRotaDto {
   @IsInt({ message: 'el año debe ser un número entero' })
   year!: number;

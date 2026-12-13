@@ -29,13 +29,13 @@ export function wheelForDay(day: DayInfo): WheelId {
 
 export interface AssignmentInput {
   pool: DoctorInput[];
-  // Días del año en orden cronológico, ya con las duraciones efectivas (AP incluido).
+  // Días del periodo en orden cronológico, ya con las duraciones efectivas (AP incluido).
   days: DayInfo[];
   // Médicos requeridos por día (mismo índice que `days`), guardias y refuerzos juntos.
   requiredByDay: number[];
   // Cuántos de los requeridos de cada día son refuerzos (los últimos). Sin él, todos son guardias.
   refuerzosByDay?: number[];
-  // Continuación del año anterior; sin ella las ruedas arrancan como siempre.
+  // Continuación del periodo anterior; sin ella las ruedas arrancan como siempre.
   continuation?: WheelContinuation;
   // Días de vacaciones de cada médico; sin ellas nadie está de vacaciones.
   vacations?: VacationDays;
@@ -78,16 +78,16 @@ export function staggeredInitialPointers(poolSize: number): Record<WheelId, numb
 
 /**
  * Asignación por rueda única: las guardias recorren el grupo en una sola rueda, en el
- * orden de la lista, todos los días del año sin distinguir laborable, sábado, domingo,
- * festivo ni festivo especial. Arranca en `continuation.guardia` o, sin cuadrante del año
+ * orden de la lista, todos los días del periodo sin distinguir laborable, sábado, domingo,
+ * festivo ni festivo especial. Arranca en `continuation.guardia` o, sin cuadrante del periodo
  * anterior, en el primer médico.
  *
  * Los refuerzos tienen cuatro ruedas por tipo de día (laborables, sábados, domingos,
  * festivos) con punteros escalonados (`staggeredInitialPointers`) y desplazados ⌊N/2⌋
  * respecto al arranque de las guardias, para que la guardia y el refuerzo de un mismo día
- * no recaigan en médicos contiguos de la lista. Con cuadrante del año anterior, cada
+ * no recaigan en médicos contiguos de la lista. Con cuadrante del periodo anterior, cada
  * rueda de refuerzos continúa tras el último médico que hizo un turno de ella y quien
- * trabajó el 31 de diciembre descansa el 1 de enero (`input.continuation`). Cada día se
+ * trabajó el 31 de enero descansa el 1 de febrero (`input.continuation`). Cada día se
  * cubren primero las guardias y después los refuerzos; un médico elegido para la guardia
  * no está disponible para el refuerzo de ese día. Si un día requiere varios médicos de
  * una rueda, se toman los siguientes.
@@ -166,7 +166,7 @@ export function assignSingleWheel(
   const guardiaWheel: Wheel = { pointer: (continuation?.guardia ?? 0) % size, pending: [] };
   const refuerzoWheels = buildRefuerzoWheels();
   const lastAssigned = new Map<string, string>();
-  // Quien trabajó el 31 de diciembre anterior descansa el primer día del año.
+  // Quien trabajó el 31 de enero anterior descansa el primer día del periodo.
   if (days.length > 0) {
     const dayBeforeFirst = addDays(toIsoDate(days[0].date), -1);
     for (const doctorId of continuation?.restingOnFirstDay ?? []) {
@@ -303,7 +303,7 @@ export function assignSingleWheel(
 /**
  * Cierto si `days[index]` es un lunes y los cinco días siguientes del calendario (lunes a
  * viernes) son laborables que van a la rueda de laborables. Una semana con un festivo entre
- * semana ya descoloca la rueda por sí sola, y una semana partida (fin de año) no se toca.
+ * semana ya descoloca la rueda por sí sola, y una semana partida (fin del periodo) no se toca.
  */
 export function startsFullWorkWeek(days: DayInfo[], index: number): boolean {
   const monday = days[index];

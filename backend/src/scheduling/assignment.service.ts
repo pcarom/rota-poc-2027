@@ -1,8 +1,9 @@
 import { addDays, compareIsoDates, getIsoWeekday, toIsoDate } from '../common/date.utils';
+import { PERIOD_START_MONTH } from '../common/period';
 import { isSanidadSpecialHoliday } from '../common/sanidad-holidays';
 import {
-  PreviousYear,
-  PreviousYearRota,
+  PreviousPeriod,
+  PreviousPeriodRota,
   buildWheelContinuation,
 } from './continuation';
 import { InfeasiblePoolError } from './errors';
@@ -33,13 +34,16 @@ const MONTH_NAMES = [
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
 ];
 
+// Meses (0 = enero) en el orden del periodo: de febrero a enero.
+const PERIOD_MONTHS = Array.from({ length: 12 }, (_, index) => (PERIOD_START_MONTH - 1 + index) % 12);
+
 /**
- * Refuerzos del día, nunca más de 2. Antes de 2027: 2 en un festivo especial de sanidad o
- * en un festivo cuyo día anterior también es festivo; si no, 1. Desde 2027 los fija la
- * configuración del equipo para la categoría del día, salvo el segundo de dos festivos
- * consecutivos, que siempre lleva 2. Sin `previousDay` (1 de enero cuando no se conoce el
- * 31 de diciembre anterior) el día anterior es festivo si cae en domingo o es un festivo
- * especial.
+ * Refuerzos del día, nunca más de 2. Antes del periodo 2027-2028: 2 en un festivo especial
+ * de sanidad o en un festivo cuyo día anterior también es festivo; si no, 1. Desde él los
+ * fija la configuración del equipo para la categoría del día, salvo el segundo de dos
+ * festivos consecutivos, que siempre lleva 2. Sin `previousDay` (1 de febrero cuando no se
+ * conoce el 31 de enero anterior) el día anterior es festivo si cae en domingo o es un
+ * festivo especial.
  */
 export function refuerzosForDay(
   day: DayInfo,
@@ -88,7 +92,7 @@ interface AssignedRota {
   rotaType: RotaType;
   pool: DoctorInput[];
   schedule: DayAssignment[];
-  /** Médicos que trabajaron el 31 de diciembre anterior (continuidad); vacío sin ella */
+  /** Médicos que trabajaron el 31 de enero anterior (continuidad); vacío sin ella */
   restingOnFirstDay: string[];
   /** Turnos que nadie del grupo ha podido cubrir por vacaciones, en orden de fecha. */
   uncovered: UncoveredSlot[];
@@ -107,8 +111,8 @@ interface UncoveredSlot {
 interface AssignRotaOptions {
   /** AP: refuerzos de cada día ya reservados para un AC. */
   reservedRefuerzosByDay?: number[];
-  /** Cuadrante del año anterior del mismo tipo y sus días. */
-  previous?: PreviousYearRota;
+  /** Cuadrante del periodo anterior del mismo tipo y sus días. */
+  previous?: PreviousPeriodRota;
   previousDays?: DayInfo[];
   vacations?: VacationDays;
   /** AC: la guardia del AC de vacaciones queda como hueco para AP (`vacationGuardiaGap`). */
@@ -121,7 +125,7 @@ interface AssignRotaOptions {
  * Asigna las plazas de un grupo: AC cubre la guardia AC del día; AP cubre la guardia
  * AP, la guardia AC de los días con hueco (`acGuardiaGapByDay`) y los refuerzos que no
  * estén ya reservados para un AC (`reservedRefuerzosByDay`). El grupo se asigna siempre en
- * el orden recibido. Con `previous` (cuadrante del año anterior del mismo tipo) sólo cambia
+ * el orden recibido. Con `previous` (cuadrante del periodo anterior del mismo tipo) sólo cambia
  * desde dónde arranca cada rueda; sin él, o sin ningún médico en común, las ruedas arrancan
  * por defecto.
  */
@@ -131,7 +135,7 @@ function assignRota(
   pool: DoctorInput[],
   dayClassifications: DayInfo[],
   shiftConfig: ShiftConfig,
-  dayBeforeYear: DayInfo | undefined,
+  dayBeforePeriod: DayInfo | undefined,
   {
     reservedRefuerzosByDay = [],
     previous,
@@ -149,7 +153,7 @@ function assignRota(
     rotaType === 'AP'
       ? Math.max(
           0,
-          refuerzosForDay(day, dayClassifications[index - 1] ?? dayBeforeYear, shiftConfig) -
+          refuerzosForDay(day, dayClassifications[index - 1] ?? dayBeforePeriod, shiftConfig) -
             (reservedRefuerzosByDay[index] ?? 0),
         )
       : 0,
@@ -165,7 +169,7 @@ function assignRota(
     );
   }
 
-  // La asignación recibe el grupo tal como llega; el año anterior sólo decide dónde
+  // La asignación recibe el grupo tal como llega; el periodo anterior sólo decide dónde
   // arranca cada rueda.
   const continuation = previous
     ? buildWheelContinuation(rotaType, previous, previousDays, pool)
@@ -246,7 +250,8 @@ function assignRota(
  * un mes, hace refuerzos (horario de refuerzo) el día anterior a alguna de sus
  * guardias de ese mes, tantos como hagan falta, mientras quede hueco: el día anterior
  * debe estar en el mismo mes, no ser su día de descanso ni de vacaciones ni tener ya
- * cubiertos todos los refuerzos.
+ * cubiertos todos los refuerzos. Los meses se recorren en el orden del periodo (de
+ * febrero a enero); dentro del periodo no se repite ningún mes natural.
  * Devuelve los refuerzos AC reservados por día y los avisos de los meses que no se
  * han podido completar.
  */
@@ -254,20 +259,20 @@ function planAcRefuerzos(
   acRota: AssignedRota,
   dayClassifications: DayInfo[],
   shiftConfig: ShiftConfig,
-  dayBeforeYear: DayInfo | undefined,
+  dayBeforePeriod: DayInfo | undefined,
   vacations: VacationDays = new Map(),
 ): { reservedByDay: number[]; warnings: string[] } {
   const { schedule, pool, restingOnFirstDay } = acRota;
   const indexByDate = new Map(schedule.map((day, index) => [toIsoDate(day.date), index]));
   const capacity = dayClassifications.map((day, index) =>
-    refuerzosForDay(day, dayClassifications[index - 1] ?? dayBeforeYear, shiftConfig),
+    refuerzosForDay(day, dayClassifications[index - 1] ?? dayBeforePeriod, shiftConfig),
   );
   const reservedByDay = schedule.map(() => 0);
   const hasDoctor = (index: number | undefined, doctorId: string): boolean =>
     index !== undefined && schedule[index].doctors.some((doctor) => doctor.doctorId === doctorId);
   const shortfalls: string[] = [];
 
-  for (let month = 0; month < 12; month += 1) {
+  for (const month of PERIOD_MONTHS) {
     const monthDays = schedule
       .map((day, index) => ({ day, index }))
       .filter(({ day }) => day.date.getUTCMonth() === month);
@@ -305,7 +310,7 @@ function planAcRefuerzos(
         if (
           refuerzoIndex === undefined ||
           schedule[refuerzoIndex].date.getUTCMonth() !== month ||
-          // Quien trabajó el 31 de diciembre anterior descansa el 1 de enero.
+          // Quien trabajó el 31 de enero anterior descansa el 1 de febrero.
           (refuerzoIndex === 0 && restingOnFirstDay.includes(doctor.id)) ||
           hasDoctor(refuerzoIndex, doctor.id) ||
           isOnVacation(vacations, doctor.id, refuerzoDate) ||
@@ -344,7 +349,7 @@ function planAcRefuerzos(
 }
 
 /**
- * Estadísticas y avisos de límites anuales de un cuadrante ya asignado. `uncoveredGaps` son
+ * Estadísticas y avisos de límites del periodo de un cuadrante ya asignado. `uncoveredGaps` son
  * los huecos de la guardia AC que AP no ha podido cubrir: avisan como turnos AC sin cubrir.
  */
 function finalizeRota(
@@ -359,7 +364,7 @@ function finalizeRota(
   const targetHours = buildTargetHours(rotaType, pool);
   const stats = calculateStats(schedule, pool, targetHours);
   // Los turnos sin cubrir por vacaciones y las guardias AC que cubre AP siguen siendo
-  // cobertura del año: sin ellos, unas vacaciones harían parecer el grupo demasiado grande
+  // cobertura del periodo: sin ellos, unas vacaciones harían parecer el grupo demasiado grande
   // (AC) o esconderían que es pequeño (AP).
   const totalCapacityHours =
     schedule.reduce(
@@ -442,19 +447,20 @@ export function generateRota(
   pool: DoctorInput[],
   dayClassifications: DayInfo[],
   shiftConfig: ShiftConfig,
-  dayBeforeYear?: DayInfo,
+  dayBeforePeriod?: DayInfo,
   vacations: VacationDays = new Map(),
 ): RotaSchedule {
-  return finalizeRota(assignRota(year, rotaType, pool, dayClassifications, shiftConfig, dayBeforeYear, { vacations }));
+  return finalizeRota(assignRota(year, rotaType, pool, dayClassifications, shiftConfig, dayBeforePeriod, { vacations }));
 }
 
 /**
- * Genera los cuadrantes AC y AP del año de una sola vez. Cada día hay una guardia AC,
- * una guardia AP y uno o dos refuerzos (`refuerzosForDay`). Los refuerzos los cubre AP
+ * Genera de una sola vez los cuadrantes AC y AP del periodo (del 1 de febrero de `year` al
+ * 31 de enero siguiente, `dayClassifications`). Cada día hay una guardia AC, una guardia
+ * AP y uno o dos refuerzos (`refuerzosForDay`). Los refuerzos los cubre AP
  * salvo los que necesita un AC para llegar a sus horas mensuales (`planAcRefuerzos`),
- * que se reservan antes de asignar AP. Con `previousYear`, cada grupo que ya tenía
- * cuadrante del año anterior lo continúa (cada rueda arranca tras el último médico que la
- * usó, descanso el 1 de enero para quien trabajó el 31 de diciembre). Cada grupo se asigna
+ * que se reservan antes de asignar AP. Con `previousPeriod`, cada grupo que ya tenía
+ * cuadrante del periodo anterior lo continúa (cada rueda arranca tras el último médico que la
+ * usó, descanso el 1 de febrero para quien trabajó el 31 de enero). Cada grupo se asigna
  * en el orden recibido y el resultado es determinista. Nadie sale en sus días de
  * `vacations`; los turnos que no se pueden cubrir por ellas quedan vacíos, con aviso.
  * Si al AC al que le toca la guardia está de vacaciones, la rueda AC avanza como si la
@@ -467,13 +473,13 @@ export function generateRotas(
   apPool: DoctorInput[],
   dayClassifications: DayInfo[],
   shiftConfig: ShiftConfig,
-  dayBeforeYear?: DayInfo,
-  previousYear?: PreviousYear,
+  dayBeforePeriod?: DayInfo,
+  previousPeriod?: PreviousPeriod,
   vacations: VacationDays = new Map(),
 ): { ac: RotaSchedule; ap: RotaSchedule } {
-  const acRota = assignRota(year, 'AC', acPool, dayClassifications, shiftConfig, dayBeforeYear, {
-    previous: previousYear?.ac,
-    previousDays: previousYear?.days,
+  const acRota = assignRota(year, 'AC', acPool, dayClassifications, shiftConfig, dayBeforePeriod, {
+    previous: previousPeriod?.ac,
+    previousDays: previousPeriod?.days,
     vacations,
     leaveGuardiaGaps: true,
   });
@@ -481,14 +487,14 @@ export function generateRotas(
     acRota,
     dayClassifications,
     shiftConfig,
-    dayBeforeYear,
+    dayBeforePeriod,
     vacations,
   );
   const gapDates = new Set(acRota.guardiaGaps.map((slot) => slot.date));
-  const apRota = assignRota(year, 'AP', apPool, dayClassifications, shiftConfig, dayBeforeYear, {
+  const apRota = assignRota(year, 'AP', apPool, dayClassifications, shiftConfig, dayBeforePeriod, {
     reservedRefuerzosByDay: reservedByDay,
-    previous: previousYear?.ap,
-    previousDays: previousYear?.days,
+    previous: previousPeriod?.ap,
+    previousDays: previousPeriod?.days,
     vacations,
     acGuardiaGapByDay: dayClassifications.map((day) => gapDates.has(toIsoDate(day.date))),
   });

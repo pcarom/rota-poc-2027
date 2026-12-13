@@ -16,12 +16,12 @@ import {
   refuerzosForDay,
 } from '../../src/scheduling/assignment.service';
 import { addDays, toIsoDate } from '../../src/common/date.utils';
-import { classifyDay, classifyYear } from '../../src/holidays/holidays.service';
-import { PreviousYear, PreviousYearRota } from '../../src/scheduling/continuation';
+import { classifyDay, classifyPeriod } from '../../src/holidays/holidays.service';
+import { PreviousPeriod, PreviousPeriodRota } from '../../src/scheduling/continuation';
 import { DayAssignment, DoctorInput, RotaSchedule } from '../../src/scheduling/scheduling.types';
 
 describe('Assignment domain', () => {
-  const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
   const totalYearlyHours = dayClassifications.reduce((sum, day) => sum + day.durationHours, 0);
 
   it('computes doctors per day for AC and AP pools', () => {
@@ -87,11 +87,9 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     day.doctors.filter((doctor) => doctor.role === 'refuerzo');
   const guardias = (day: { doctors: { role?: string }[] }) =>
     day.doctors.filter((doctor) => doctor.role !== 'refuerzo');
-  // Días de 2026 con dos refuerzos: los festivos especiales de sanidad y los festivos
-  // cuyo día anterior también es festivo (domingo incluido).
-  const DOS_REFUERZOS_2026 = [
-    '2026-01-01', // especial
-    '2026-01-06', // especial
+  // Días del periodo 2026-2027 con dos refuerzos: los festivos especiales de sanidad y los
+  // festivos cuyo día anterior también es festivo (domingo incluido).
+  const DOS_REFUERZOS_PERIODO_2026 = [
     '2026-04-03', // Viernes Santo, tras Jueves Santo
     '2026-08-16', // domingo, tras el sábado festivo de la Asunción
     '2026-10-12', // lunes, tras domingo
@@ -101,9 +99,11 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     '2026-12-24', // especial
     '2026-12-25', // especial y segundo festivo seguido: siguen siendo dos
     '2026-12-31', // especial
+    '2027-01-01', // especial, tras el 31 de diciembre del mismo periodo
+    '2027-01-06', // especial
   ];
 
-  const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
 
   // La guardia AP ya no comparte horario con el refuerzo: antes de 2027 coincide con la
   // guardia AC (17h laborable, 18h sábado, 23h festivo); el refuerzo sigue en 7h/12h
@@ -154,7 +154,7 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     const rota = generateRota(YEAR_2026, 'AP', AP_POOL_8, dayClassifications, DEFAULT_SHIFT_CONFIG);
     const doubled = rota.schedule.filter((day) => refuerzos(day).length === 2);
 
-    expect(doubled.map(isoDate)).toEqual(DOS_REFUERZOS_2026);
+    expect(doubled.map(isoDate)).toEqual(DOS_REFUERZOS_PERIODO_2026);
     expect(rota.schedule.every((day) => refuerzos(day).length <= 2)).toBe(true);
   });
 
@@ -163,17 +163,17 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     const byDate = new Map(rota.schedule.map((day) => [isoDate(day), day]));
 
     // Domingo aislado, primer festivo de un par y domingo previo a un lunes festivo.
-    for (const date of ['2026-01-04', '2026-04-02', '2026-10-11', '2026-12-06']) {
+    for (const date of ['2026-02-08', '2026-04-02', '2026-10-11', '2026-12-06']) {
       expect(byDate.get(date)?.dayType).toBe('holiday');
       expect(refuerzos(byDate.get(date)!)).toHaveLength(1);
     }
   });
 
   it('los festivos especiales cuentan como festivo aunque la API no los traiga', () => {
-    const rota = generateRota(YEAR_2026, 'AP', AP_POOL_8, classifyYear(YEAR_2026, toHolidaySet([]), DEFAULT_SHIFT_CONFIG), DEFAULT_SHIFT_CONFIG);
+    const rota = generateRota(YEAR_2026, 'AP', AP_POOL_8, classifyPeriod(YEAR_2026, toHolidaySet([]), DEFAULT_SHIFT_CONFIG), DEFAULT_SHIFT_CONFIG);
     const byDate = new Map(rota.schedule.map((day) => [isoDate(day), day]));
 
-    for (const date of ['2026-01-01', '2026-01-06', '2026-12-24', '2026-12-25', '2026-12-31']) {
+    for (const date of ['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01', '2027-01-06']) {
       expect(byDate.get(date)?.dayType).toBe('holiday');
       // Guardia AP (como la AC): 23h. El refuerzo, 12h (comprobado más abajo).
       expect(byDate.get(date)?.durationHours).toBe(23);
@@ -185,17 +185,32 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     }
   });
 
-  it('cuenta el día anterior al año para el segundo festivo consecutivo', () => {
-    // 2021 (antes de 2027, para que la regla del sábado desde 2027 no interfiera): el 2
-    // de enero (sábado) sólo es segundo festivo si se marca como festivo.
-    const days2021 = classifyYear(2021, toHolidaySet([new Date('2021-01-02')]), DEFAULT_SHIFT_CONFIG);
-    const rota = generateRota(2021, 'AP', AP_POOL_8, days2021, DEFAULT_SHIFT_CONFIG, classifyDay(new Date('2020-12-31'), new Set(), DEFAULT_SHIFT_CONFIG));
+  it('cuenta el día anterior al periodo (31 de enero) para el segundo festivo consecutivo', () => {
+    // Periodo 2025-2026 (antes de 2027, sin configuración): el viernes 31 de enero de 2025 se
+    // marca como festivo y el sábado 1 de febrero también; sólo el día anterior al periodo
+    // hace del 1 de febrero un segundo festivo consecutivo.
+    const days2025 = classifyPeriod(2025, toHolidaySet([new Date('2025-02-01')]), DEFAULT_SHIFT_CONFIG);
+    const dayBeforePeriod = classifyDay(new Date('2025-01-31'), toHolidaySet([new Date('2025-01-31')]), DEFAULT_SHIFT_CONFIG);
+    const rota = generateRota(2025, 'AP', AP_POOL_8, days2025, DEFAULT_SHIFT_CONFIG, dayBeforePeriod);
     const byDate = new Map(rota.schedule.map((day) => [isoDate(day), day]));
 
-    expect(refuerzos(byDate.get('2021-01-01')!)).toHaveLength(2);
-    expect(refuerzos(byDate.get('2021-01-02')!)).toHaveLength(2);
-    expect(refuerzos(byDate.get('2021-01-03')!)).toHaveLength(2); // domingo tras festivo
-    expect(refuerzos(byDate.get('2021-01-04')!)).toHaveLength(1);
+    expect(refuerzos(byDate.get('2025-02-01')!)).toHaveLength(2);
+    expect(refuerzos(byDate.get('2025-02-02')!)).toHaveLength(2); // domingo tras festivo
+    expect(refuerzos(byDate.get('2025-02-03')!)).toHaveLength(1);
+
+    const withoutDayBefore = generateRota(2025, 'AP', AP_POOL_8, days2025, DEFAULT_SHIFT_CONFIG);
+    expect(refuerzos(withoutDayBefore.schedule[0])).toHaveLength(1);
+  });
+
+  it('el 1 de enero, tras el 31 de diciembre festivo especial del mismo periodo, lleva 2 refuerzos aunque la configuración diga 1', () => {
+    const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
+    config.special_holiday.refuerzos = 1;
+    const days2027 = classifyPeriod(2027, new Set(), config);
+    const rota = generateRota(2027, 'AP', AP_POOL_8, days2027, config);
+    const byDate = new Map(rota.schedule.map((day) => [isoDate(day), day]));
+
+    expect(refuerzos(byDate.get('2027-12-31')!)).toHaveLength(1);
+    expect(refuerzos(byDate.get('2028-01-01')!)).toHaveLength(2);
   });
 
   // Antes de corregir el horario de la guardia AP (usaba el de refuerzo, 7h/12h, un error
@@ -298,7 +313,7 @@ describe('refuerzosForDay', () => {
   });
 
   it('2027: la configuración por defecto da 1 refuerzo el sábado, festivo o no', () => {
-    expect(refuerzosForDay(dayOf('2027-01-09'), dayOf('2027-01-08'), DEFAULT_SHIFT_CONFIG)).toBe(1);
+    expect(refuerzosForDay(dayOf('2027-02-06'), dayOf('2027-02-05'), DEFAULT_SHIFT_CONFIG)).toBe(1);
     expect(refuerzosForDay(dayOf('2027-05-01', ['2027-05-01']), dayOf('2027-04-30'), DEFAULT_SHIFT_CONFIG)).toBe(1);
   });
 
@@ -307,9 +322,9 @@ describe('refuerzosForDay', () => {
     config.saturday.refuerzos = 2;
     config.weekday.refuerzos = 2;
     config.special_holiday.refuerzos = 1;
-    expect(refuerzosForDay(dayOf('2027-01-09'), dayOf('2027-01-08'), config)).toBe(2);
-    expect(refuerzosForDay(dayOf('2027-01-05'), dayOf('2027-01-04'), config)).toBe(2);
-    expect(refuerzosForDay(dayOf('2027-01-08'), dayOf('2027-01-07'), config)).toBe(1);
+    expect(refuerzosForDay(dayOf('2027-02-06'), dayOf('2027-02-05'), config)).toBe(2);
+    expect(refuerzosForDay(dayOf('2027-02-02'), dayOf('2027-02-01'), config)).toBe(2);
+    expect(refuerzosForDay(dayOf('2027-02-05'), dayOf('2027-02-04'), config)).toBe(1);
     expect(refuerzosForDay(dayOf('2027-12-25'), dayOf('2027-12-24'), config)).toBe(2); // segundo festivo consecutivo
     expect(refuerzosForDay(dayOf('2027-12-24'), dayOf('2027-12-23'), config)).toBe(1);
   });
@@ -326,17 +341,24 @@ describe('refuerzosForDay', () => {
   });
 
   it('2027: el domingo tras un sábado normal lleva 1 refuerzo; tras uno festivo, 2', () => {
-    expect(refuerzosForDay(dayOf('2027-01-10'), dayOf('2027-01-09'), DEFAULT_SHIFT_CONFIG)).toBe(1);
+    expect(refuerzosForDay(dayOf('2027-02-07'), dayOf('2027-02-06'), DEFAULT_SHIFT_CONFIG)).toBe(1);
     expect(refuerzosForDay(dayOf('2027-05-02'), dayOf('2027-05-01', ['2027-05-01']), DEFAULT_SHIFT_CONFIG)).toBe(2);
   });
 
   it('2026: el sábado normal sigue llevando 1 refuerzo (sin la regla de 2027)', () => {
     expect(refuerzosForDay(dayOf('2026-01-03'), dayOf('2026-01-02'), DEFAULT_SHIFT_CONFIG)).toBe(1);
   });
+
+  it('enero de 2027 es del periodo 2026-2027: no usa la configuración del equipo', () => {
+    const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
+    config.saturday.refuerzos = 2;
+    expect(refuerzosForDay(dayOf('2027-01-30'), dayOf('2027-01-29'), config)).toBe(1);
+    expect(refuerzosForDay(dayOf('2027-02-06'), dayOf('2027-02-05'), config)).toBe(2);
+  });
 });
 
 describe('generateRotas — AC y AP en una sola generación', () => {
-  const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
   const iso = (date: Date) => date.toISOString().slice(0, 10);
   const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, DEFAULT_SHIFT_CONFIG);
   const acByDate = new Map(ac.schedule.map((day) => [iso(day.date), day]));
@@ -433,10 +455,28 @@ describe('generateRotas — AC y AP en una sola generación', () => {
     expect(rotas.ac.warnings[1]).toMatch(/^No hay hueco para más refuerzos y algunos profesionales AC quedan por debajo de 135h en el mes: /);
     expect(rotas.ac.warnings[1]).toMatch(/Dr\. AC \d \(enero, faltan \d+h\)/);
   });
+
+  it('avisa de los meses sin hueco en el orden del periodo: febrero primero y enero el último', () => {
+    const largePool = Array.from({ length: 8 }, (_, index) => ({
+      id: `ac-${index}`,
+      name: `Dr. AC ${index}`,
+      department: 'Medicina General',
+    }));
+    const rotas = generateRotas(YEAR_2026, largePool, AP_POOL_17, dayClassifications, DEFAULT_SHIFT_CONFIG);
+    const months = [...rotas.ac.warnings[1].matchAll(/\((\p{L}+), faltan/gu)].map((match) => match[1]);
+    const periodOrder = [
+      'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+      'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre', 'enero',
+    ];
+
+    expect(months[0]).toBe('febrero');
+    expect(months[months.length - 1]).toBe('enero');
+    expect([...new Set(months)]).toEqual(periodOrder);
+  });
 });
 
-describe('generateRotas 2026 — la guardia AP coincide con la guardia AC', () => {
-  const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+describe('generateRotas periodo 2026-2027 — la guardia AP coincide con la guardia AC', () => {
+  const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
 
   it('la guardia AP tiene las mismas horas e inicio/fin que la AC: 17h laborable, 18h sábado, 23h festivo', () => {
     const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, DEFAULT_SHIFT_CONFIG);
@@ -453,6 +493,7 @@ describe('generateRotas 2026 — la guardia AP coincide con la guardia AC', () =
       expect(apDay.shiftStart).toBe(acDay.shiftStart);
       expect(apDay.shiftEnd).toBe(acDay.shiftEnd);
 
+      // También en enero de 2027: el periodo 2026-2027 usa los horarios antiguos en todos sus días.
       if (day.dayType === 'holiday') {
         expect(acDay.durationHours).toBe(23);
       } else if (day.dayType === 'saturday') {
@@ -491,8 +532,8 @@ describe('generateRotas 2026 — la guardia AP coincide con la guardia AC', () =
   });
 });
 
-describe('generateRotas 2027 — horarios nuevos', () => {
-  const days2027 = classifyYear(2027, new Set(), DEFAULT_SHIFT_CONFIG);
+describe('generateRotas periodo 2027-2028 — horarios nuevos', () => {
+  const days2027 = classifyPeriod(2027, new Set(), DEFAULT_SHIFT_CONFIG);
 
   it('los sábados llevan 1 refuerzo de 12h y nunca hay más de 2; la guardia AP comparte horario con la AC', () => {
     const { ac, ap } = generateRotas(2027, AC_POOL_4, AP_POOL_17, days2027, DEFAULT_SHIFT_CONFIG);
@@ -521,18 +562,19 @@ describe('generateRotas 2027 — horarios nuevos', () => {
       expect(apDay.shiftEnd).toBe(acDay.shiftEnd);
     }
 
-    // 2027-01-08 es viernes y 2027-01-09 es sábado.
-    expect(acByDate.get('2027-01-08')!.durationHours).toBe(18);
-    expect(apByDate.get('2027-01-08')!.durationHours).toBe(18);
-    expect(acByDate.get('2027-01-09')!.durationHours).toBe(24);
-    expect(apByDate.get('2027-01-09')!.durationHours).toBe(24);
+    // 2027-02-05 es viernes y 2027-02-06 es sábado; el 2028-01-29 es sábado del mismo periodo.
+    expect(acByDate.get('2027-02-05')!.durationHours).toBe(18);
+    expect(apByDate.get('2027-02-05')!.durationHours).toBe(18);
+    expect(acByDate.get('2027-02-06')!.durationHours).toBe(24);
+    expect(apByDate.get('2027-02-06')!.durationHours).toBe(24);
+    expect(acByDate.get('2028-01-29')!.durationHours).toBe(24);
   });
 
   it('con la configuración del equipo, los refuerzos de sábado duran lo configurado y pasan a 2 si así se pide', () => {
     const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
     config.saturday.refuerzo = { start: '09:00', end: '15:00' };
     config.saturday.refuerzos = 2;
-    const days = classifyYear(2027, new Set(), config);
+    const days = classifyPeriod(2027, new Set(), config);
     const { ac, ap } = generateRotas(2027, AC_POOL_4, AP_POOL_17, days, config);
 
     let saturdays = 0;
@@ -567,7 +609,7 @@ describe('generateRotas 2027 — horarios nuevos', () => {
 });
 
 describe('AC rota — cobertura fija y validación de pool', () => {
-  const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
 
   it('asigna exactamente 1 AC primary por día independientemente del tamaño del pool', () => {
     const largePool = [
@@ -601,13 +643,14 @@ describe('AC rota — cobertura fija y validación de pool', () => {
   });
 });
 
-describe('Continuidad con el año anterior', () => {
-  const days2025 = classifyYear(2025, new Set(), DEFAULT_SHIFT_CONFIG);
-  const days2026 = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+describe('Continuidad con el periodo anterior', () => {
+  const days2025 = classifyPeriod(2025, new Set(), DEFAULT_SHIFT_CONFIG);
+  const days2026 = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  // 31 de enero de 2026: el último día del periodo anterior es el día anterior al periodo.
   const dayBefore2026 = days2025[days2025.length - 1];
 
   // Lo que persistiría el servicio: orden del grupo (el de la petición) y filas por fecha y orden de inserción.
-  const toPreviousRota = (rota: RotaSchedule, pool: DoctorInput[]): PreviousYearRota => ({
+  const toPreviousRota = (rota: RotaSchedule, pool: DoctorInput[]): PreviousPeriodRota => ({
     poolOrder: pool,
     assignments: rota.schedule.flatMap((day) =>
       day.doctors.map((entry) => ({
@@ -618,7 +661,7 @@ describe('Continuidad con el año anterior', () => {
     ),
   });
   const firstYear = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, DEFAULT_SHIFT_CONFIG);
-  const previousYear: PreviousYear = {
+  const previousPeriod: PreviousPeriod = {
     days: days2025,
     ac: toPreviousRota(firstYear.ac, AC_POOL_4),
     ap: toPreviousRota(firstYear.ap, AP_POOL_17),
@@ -631,7 +674,7 @@ describe('Continuidad con el año anterior', () => {
   it('con continuidad sólo para AC, el grupo AP se asigna en el orden recibido', () => {
     const { ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, dayBefore2026, {
       days: days2025,
-      ac: previousYear.ac,
+      ac: previousPeriod.ac,
     });
     const withoutPrevious = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, dayBefore2026);
     expect(ap.schedule.map((day) => day.doctors.map((entry) => entry.doctorId))).toEqual(
@@ -639,11 +682,11 @@ describe('Continuidad con el año anterior', () => {
     );
   });
 
-  it('sin profesionales en común con el año anterior no hay continuación y todo sigue el orden recibido', () => {
+  it('sin profesionales en común con el periodo anterior no hay continuación y todo sigue el orden recibido', () => {
     const otherPool = AC_POOL_4.map((doctor) => ({ ...doctor, id: `otro-${doctor.id}` }));
     const { ac } = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, dayBefore2026, {
       days: days2025,
-      ac: previousYear.ac,
+      ac: previousPeriod.ac,
     });
     const withoutPrevious = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, dayBefore2026);
     expect(ac.schedule.map((day) => day.doctors[0].doctorId)).toEqual(
@@ -651,20 +694,20 @@ describe('Continuidad con el año anterior', () => {
     );
   });
 
-  it('con el grupo en otro orden que el año anterior, se asigna en el nuevo y la guardia del 1-1 es la siguiente en él', () => {
+  it('con el grupo en otro orden que el periodo anterior, se asigna en el nuevo y la guardia del 1-2 es la siguiente en él', () => {
     const reordered = [...AC_POOL_4].reverse();
-    const second = generateRotas(YEAR_2026, reordered, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, dayBefore2026, previousYear);
+    const second = generateRotas(YEAR_2026, reordered, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, dayBefore2026, previousPeriod);
     const order = reordered.map((doctor) => doctor.id);
 
-    const last = doctorsOn(firstYear.ac, '2025-12-31', 'guardia')[0];
+    const last = doctorsOn(firstYear.ac, '2026-01-31', 'guardia')[0];
     const expected = order[(order.indexOf(last) + 1) % order.length];
-    expect(doctorsOn(second.ac, '2026-01-01', 'guardia')).toEqual([expected]);
+    expect(doctorsOn(second.ac, '2026-02-01', 'guardia')).toEqual([expected]);
     expect(second.ac.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(order);
   });
 
-  it('encadenar dos años: mismo grupo, la guardia AC del 1-1 es la del siguiente al del 31-12 y nadie del 31-12 repite', () => {
+  it('encadenar dos periodos: mismo grupo, la guardia AC del 1-2 es la del siguiente al del 31-1 y nadie del 31-1 repite', () => {
     const first = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, DEFAULT_SHIFT_CONFIG);
-    const chained: PreviousYear = {
+    const chained: PreviousPeriod = {
       days: days2025,
       ac: toPreviousRota(first.ac, AC_POOL_4),
       ap: toPreviousRota(first.ap, AP_POOL_17),
@@ -675,20 +718,20 @@ describe('Continuidad con el año anterior', () => {
     expect(second.ap.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AP_POOL_17.map((doctor) => doctor.id));
 
     for (const [previousRota, rota] of [[first.ac, second.ac], [first.ap, second.ap]] as const) {
-      const worked = doctorsOn(previousRota, '2025-12-31');
-      const working = doctorsOn(rota, '2026-01-01');
+      const worked = doctorsOn(previousRota, '2026-01-31');
+      const working = doctorsOn(rota, '2026-02-01');
       expect(working.filter((id) => worked.includes(id))).toEqual([]);
     }
 
     const order = AC_POOL_4.map((doctor) => doctor.id);
-    const last = doctorsOn(first.ac, '2025-12-31', 'guardia')[0];
+    const last = doctorsOn(first.ac, '2026-01-31', 'guardia')[0];
     const expected = order[(order.indexOf(last) + 1) % order.length];
-    expect(doctorsOn(second.ac, '2026-01-01', 'guardia')).toEqual([expected]);
+    expect(doctorsOn(second.ac, '2026-02-01', 'guardia')).toEqual([expected]);
   });
 });
 
 describe('generateRotas — orden del grupo', () => {
-  const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
   const iso = (date: Date) => date.toISOString().slice(0, 10);
   const firstGuardia = (schedule: DayAssignment[]) =>
     schedule[0].doctors.find((doctor) => doctor.role === 'guardia')!.doctorId;
@@ -700,7 +743,7 @@ describe('generateRotas — orden del grupo', () => {
     expect(runs[0].ap.schedule).toEqual(runs[1].ap.schedule);
   });
 
-  it('empieza el año por el primero del grupo recibido, en AC y en AP', () => {
+  it('empieza el periodo por el primero del grupo recibido, en AC y en AP', () => {
     const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, DEFAULT_SHIFT_CONFIG);
     expect(firstGuardia(ac.schedule)).toBe(AC_POOL_4[0].id);
     expect(firstGuardia(ap.schedule)).toBe(AP_POOL_17[0].id);
@@ -760,7 +803,7 @@ describe('generateRotas — orden del grupo', () => {
 });
 
 describe('generateRotas: vacaciones', () => {
-  const days2026 = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const days2026 = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
   const datesFrom = (startIso: string, count: number): string[] =>
     Array.from({ length: count }, (_, i) => addDays(startIso, i));
   const vacationsOf = (entries: Record<string, string[]>): Map<string, Set<string>> =>
@@ -772,10 +815,10 @@ describe('generateRotas: vacaciones', () => {
         .map((ref) => `${toIsoDate(day.date)} ${ref.doctorId} ${ref.role}`),
     );
 
-  it('todo el año: nadie tiene guardia AC, guardia AP ni refuerzo (AP o AC) en sus días de vacaciones', () => {
+  it('todo el periodo: nadie tiene guardia AC, guardia AP ni refuerzo (AP o AC) en sus días de vacaciones', () => {
     const vacations = vacationsOf({
       ...Object.fromEntries(AC_POOL_4.map((doctor, index) => [doctor.id, datesFrom(`2026-0${index * 2 + 2}-03`, 15)])),
-      ...Object.fromEntries(AP_POOL_17.map((doctor, index) => [doctor.id, datesFrom(addDays('2026-01-05', index * 20), 15)])),
+      ...Object.fromEntries(AP_POOL_17.map((doctor, index) => [doctor.id, datesFrom(addDays('2026-02-05', index * 20), 15)])),
     });
     const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, undefined, undefined, vacations);
 
@@ -860,9 +903,9 @@ describe('generateRotas: vacaciones', () => {
     expect(rota.stats.doctors.find((doctor) => doctor.doctorId === AP_POOL_8[0].id)!.totalHours).toBeGreaterThan(0);
   });
 
-  it('el año siguiente continúa la cadencia AC aunque los últimos días del anterior fueran huecos cubiertos por AP', () => {
-    const days2025 = classifyYear(2025, new Set(), DEFAULT_SHIFT_CONFIG);
-    const toPrevious = (rota: RotaSchedule, poolOrder: DoctorInput[]): PreviousYearRota => ({
+  it('el periodo siguiente continúa la cadencia AC aunque los últimos días del anterior fueran huecos cubiertos por AP', () => {
+    const days2025 = classifyPeriod(2025, new Set(), DEFAULT_SHIFT_CONFIG);
+    const toPrevious = (rota: RotaSchedule, poolOrder: DoctorInput[]): PreviousPeriodRota => ({
       poolOrder,
       assignments: rota.schedule.flatMap((day) =>
         day.doctors.map((ref) => ({ date: toIsoDate(day.date), doctorId: ref.doctorId, role: ref.role ?? 'guardia' })),
@@ -870,7 +913,7 @@ describe('generateRotas: vacaciones', () => {
     });
     const acGuardias = (rota: RotaSchedule) =>
       rota.schedule.map((day) => day.doctors.find((ref) => ref.role === 'guardia')?.doctorId);
-    const vacations = vacationsOf(Object.fromEntries(AC_POOL_4.map((doctor) => [doctor.id, ['2025-12-30', '2025-12-31']])));
+    const vacations = vacationsOf(Object.fromEntries(AC_POOL_4.map((doctor) => [doctor.id, ['2026-01-30', '2026-01-31']])));
     const withGaps = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, DEFAULT_SHIFT_CONFIG, undefined, undefined, vacations);
     const plain = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, DEFAULT_SHIFT_CONFIG);
     expect(withGaps.ac.schedule.slice(-2).map((day) => day.doctors)).toEqual([[], []]);
@@ -887,7 +930,7 @@ describe('generateRotas: vacaciones', () => {
 });
 
 describe('generateRotas: guardia AC cubierta por AP', () => {
-  const days2026 = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const days2026 = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
   const vacationsOf = (entries: Record<string, string[]>): Map<string, Set<string>> =>
     new Map(Object.entries(entries).map(([doctorId, dates]) => [doctorId, new Set(dates)]));
   const dayOf = (rota: RotaSchedule, date: string) => rota.schedule.find((day) => toIsoDate(day.date) === date)!;

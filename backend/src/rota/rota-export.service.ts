@@ -6,9 +6,10 @@ import {
   fromIsoDate,
   getIsoMonth,
   getIsoWeekday,
-  getWeekNumber,
-  getYearWeeks,
+  getPeriodWeekNumber,
+  getPeriodWeeks,
 } from '../common/date.utils';
+import { PERIOD_START_MONTH } from '../common/period';
 import { isSanidadSpecialHoliday } from '../common/sanidad-holidays';
 import { DayAssignment, DayType, DoctorRef, RotaResponse, RotaType, ShiftRole } from './rota.types';
 
@@ -21,6 +22,9 @@ const NOMBRES_TIPO_DIA: Record<DayType, string> = {
 };
 
 const NOMBRES_MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+// Meses naturales (1 = enero) en el orden del periodo: de febrero a enero.
+const MESES_PERIODO = Array.from({ length: 12 }, (_, indice) => ((PERIOD_START_MONTH - 1 + indice) % 12) + 1);
 
 const NOMBRES_PAPEL: Record<ShiftRole, string> = {
   guardia: 'Guardia',
@@ -54,7 +58,7 @@ const CABECERA_ESTADISTICAS = [
   { header: 'Sábados', width: 11 },
   { header: 'Festivos', width: 11 },
   { header: 'Refuerzos', width: 12 },
-  ...NOMBRES_MES.map((mes) => ({ header: mes, width: 8 })),
+  ...MESES_PERIODO.map((mes) => ({ header: NOMBRES_MES[mes - 1], width: 8 })),
 ];
 
 const CABECERA_HORARIOS = [
@@ -202,7 +206,7 @@ export class RotaExportService {
     for (const dia of rota.schedule) {
       // La semana y el mes son del día, no del médico: se calculan una vez aunque haya
       // varias asignaciones (guardia + refuerzos) ese día.
-      const week = getWeekNumber(dia.date);
+      const week = getPeriodWeekNumber(dia.date, rota.year);
       const month = getIsoMonth(dia.date);
       for (const doctor of dia.doctors) {
         filas.push({
@@ -456,7 +460,7 @@ export class RotaExportService {
         doctor.shifts_saturday,
         doctor.shifts_sunday_holiday,
         doctor.shifts_refuerzo,
-        ...NOMBRES_MES.map((_, indice) => doctor.monthly_hours[String(indice + 1)] ?? 0),
+        ...MESES_PERIODO.map((mes) => doctor.monthly_hours[String(mes)] ?? 0),
       ]);
     }
   }
@@ -488,7 +492,7 @@ export class RotaExportService {
 
     const porDoctorYSemana = agruparPorClave(detalle, (fila) => `${fila.doctorId}|${fila.week}`);
 
-    const semanas = getYearWeeks(rota.year);
+    const semanas = getPeriodWeeks(rota.year);
     for (const doctor of rota.stats.doctors) {
       for (const semana of semanas) {
         const agregado = porDoctorYSemana.get(`${doctor.doctor_id}|${semana.week}`) ?? agregadoVacio();
@@ -513,7 +517,7 @@ export class RotaExportService {
     const porDoctorYMes = agruparPorClave(detalle, (fila) => `${fila.doctorId}|${fila.month}`);
 
     for (const doctor of rota.stats.doctors) {
-      for (let mes = 1; mes <= 12; mes += 1) {
+      for (const mes of MESES_PERIODO) {
         const agregado = porDoctorYMes.get(`${doctor.doctor_id}|${mes}`) ?? agregadoVacio();
         sheet.addRow([
           doctor.doctor_name,

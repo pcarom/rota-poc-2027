@@ -1,4 +1,4 @@
-import { isOnVacation, normaliseVacations, vacationDaysForYear } from '../../src/scheduling/vacations';
+import { isOnVacation, normaliseVacations, vacationDaysForPeriod } from '../../src/scheduling/vacations';
 
 describe('normaliseVacations', () => {
   it('devuelve una lista vacía si no hay periodos', () => {
@@ -60,9 +60,9 @@ describe('normaliseVacations', () => {
   });
 });
 
-describe('vacationDaysForYear', () => {
+describe('vacationDaysForPeriod', () => {
   it('indexa por profesional los días de cada periodo, ambos extremos incluidos', () => {
-    const days = vacationDaysForYear(
+    const days = vacationDaysForPeriod(
       [{ id: 'a', vacations: [{ start: '2027-08-01', end: '2027-08-03' }] }, { id: 'b' }],
       2027,
     );
@@ -70,20 +70,30 @@ describe('vacationDaysForYear', () => {
     expect(days.has('b')).toBe(false);
   });
 
-  it('sólo incluye las fechas del año pedido cuando el periodo cruza años', () => {
-    const doctors = [{ id: 'a', vacations: [{ start: '2026-12-30', end: '2027-01-02' }] }];
-    expect([...(vacationDaysForYear(doctors, 2026).get('a') ?? [])]).toEqual(['2026-12-30', '2026-12-31']);
-    expect([...(vacationDaysForYear(doctors, 2027).get('a') ?? [])]).toEqual(['2027-01-01', '2027-01-02']);
-    expect(vacationDaysForYear(doctors, 2028).has('a')).toBe(false);
+  it('incluye las vacaciones que cruzan el cambio de año natural dentro del periodo', () => {
+    const doctors = [{ id: 'a', vacations: [{ start: '2027-12-30', end: '2028-01-02' }] }];
+    expect([...(vacationDaysForPeriod(doctors, 2027).get('a') ?? [])]).toEqual([
+      '2027-12-30',
+      '2027-12-31',
+      '2028-01-01',
+      '2028-01-02',
+    ]);
   });
 
-  it('ignora periodos de otros años', () => {
-    expect(vacationDaysForYear([{ id: 'a', vacations: [{ start: '2025-08-01', end: '2025-08-10' }] }], 2027).size).toBe(0);
+  it('recorta a febrero–enero: sólo las fechas del periodo pedido cuando las vacaciones cruzan el 31 de enero', () => {
+    const doctors = [{ id: 'a', vacations: [{ start: '2027-01-30', end: '2027-02-02' }] }];
+    expect([...(vacationDaysForPeriod(doctors, 2026).get('a') ?? [])]).toEqual(['2027-01-30', '2027-01-31']);
+    expect([...(vacationDaysForPeriod(doctors, 2027).get('a') ?? [])]).toEqual(['2027-02-01', '2027-02-02']);
+    expect(vacationDaysForPeriod(doctors, 2028).has('a')).toBe(false);
+  });
+
+  it('ignora vacaciones de otros periodos', () => {
+    expect(vacationDaysForPeriod([{ id: 'a', vacations: [{ start: '2027-01-01', end: '2027-01-31' }] }], 2027).size).toBe(0);
   });
 });
 
 describe('isOnVacation', () => {
-  const days = vacationDaysForYear([{ id: 'a', vacations: [{ start: '2027-08-01', end: '2027-08-02' }] }], 2027);
+  const days = vacationDaysForPeriod([{ id: 'a', vacations: [{ start: '2027-08-01', end: '2027-08-02' }] }], 2027);
 
   it('indica si el profesional está de vacaciones ese día', () => {
     expect(isOnVacation(days, 'a', '2027-08-02')).toBe(true);

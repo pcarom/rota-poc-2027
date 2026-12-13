@@ -9,13 +9,14 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import { AppConfigService } from '../config/app-config.service';
 import { formatClockTime, fromIsoDate } from '../common/date.utils';
-import { HolidaysService, classifyDay, classifyYear } from '../holidays/holidays.service';
+import { isInPeriod, periodBounds, periodLabel } from '../common/period';
+import { HolidayRecord, HolidaysService, classifyDay, classifyPeriod } from '../holidays/holidays.service';
 import { InfeasiblePoolError, generateRotas } from '../scheduling/assignment.service';
 import { ASSIGNMENT_METHOD } from '../scheduling/single-wheel';
 import { ShiftDetails, refuerzoShiftDetails } from '../scheduling/shifts';
-import { PreviousYear, PreviousYearRota } from '../scheduling/continuation';
+import { PreviousPeriod, PreviousPeriodRota } from '../scheduling/continuation';
 import { DoctorInput, RotaSchedule, ShiftRole } from '../scheduling/scheduling.types';
-import { vacationDaysForYear } from '../scheduling/vacations';
+import { vacationDaysForPeriod } from '../scheduling/vacations';
 import { AddDoctorDto } from './dto/add-doctor.dto';
 import { GenerateRotaDto } from './dto/generate-rota.dto';
 import { ReplaceDoctorDto } from './dto/replace-doctor.dto';
@@ -42,9 +43,14 @@ export class RotaService {
     private readonly rotaAssignmentRepository: Repository<RotaAssignmentEntity>,
   ) {}
 
+  /** Festivos del año natural `year`. */
   private async holidayDates(year: number): Promise<Set<Date>> {
-    const holidayItems = await this.holidaysService.getHolidays(year, this.appConfigService.city);
-    return new Set(holidayItems.map((holiday) => new Date(`${holiday.date}T00:00:00.000Z`)));
+    return toDateSet(await this.holidaysService.getHolidays(year, this.appConfigService.city));
+  }
+
+  /** Festivos del periodo de `year`: los de `year` desde el 1 de febrero y los de `year + 1` hasta el 31 de enero. */
+  private async periodHolidayDates(year: number): Promise<Set<Date>> {
+    return toDateSet(await this.holidaysService.getPeriodHolidays(year, this.appConfigService.city));
   }
 
   async generate(request: GenerateRotaDto) {
@@ -59,25 +65,28 @@ export class RotaService {
 
     const teamId = await this.teamsService.resolveTeamId(request.team_id);
     const shiftConfig = await this.teamsService.shiftConfigOf(teamId);
-    const vacations = vacationDaysForYear(await this.teamsService.doctorsOf(teamId), request.year);
-    const previousRotas = await this.loadPreviousYearRotas(teamId, request.year - 1);
+    const vacations = vacationDaysForPeriod(await this.teamsService.doctorsOf(teamId), request.year);
+    const previousRotas = await this.loadPreviousPeriodRotas(teamId, request.year - 1);
 
     try {
-      const dayClassifications = classifyYear(
+      const dayClassifications = classifyPeriod(
         request.year,
+        await this.periodHolidayDates(request.year),
+        shiftConfig,
+      );
+      // El 31 de enero (último día del periodo anterior) decide si el 1 de febrero es un
+      // segundo festivo consecutivo; es del año natural `year`.
+      const dayBeforePeriod = classifyDay(
+        fromIsoDate(periodBounds(request.year - 1).end),
         await this.holidayDates(request.year),
         shiftConfig,
       );
-      const previousHolidays = await this.holidayDates(request.year - 1);
-      // El 31 de diciembre anterior decide si el 1 de enero es un segundo festivo consecutivo.
-      const dayBeforeYear = classifyDay(
-        new Date(Date.UTC(request.year - 1, 11, 31)),
-        previousHolidays,
-        shiftConfig,
-      );
-      const previousYear: PreviousYear | undefined =
+      const previousPeriod: PreviousPeriod | undefined =
         previousRotas.ac || previousRotas.ap
-          ? { days: classifyYear(request.year - 1, previousHolidays, shiftConfig), ...previousRotas }
+          ? {
+              days: classifyPeriod(request.year - 1, await this.periodHolidayDates(request.year - 1), shiftConfig),
+              ...previousRotas,
+            }
           : undefined;
       const rotas = generateRotas(
         request.year,
@@ -85,8 +94,8 @@ export class RotaService {
         request.ap_pool,
         dayClassifications,
         shiftConfig,
-        dayBeforeYear,
-        previousYear,
+        dayBeforePeriod,
+        previousPeriod,
         vacations,
       );
 
@@ -107,20 +116,22 @@ export class RotaService {
         throw error;
       }
       const message = error instanceof Error ? error.message : String(error);
-      throw new BadGatewayException(`No se han podido obtener los festivos de ${request.year}: ${message}`);
+      throw new BadGatewayException(
+        `No se han podido obtener los festivos del periodo ${periodLabel(request.year)}: ${message}`,
+      );
     }
   }
 
-  /** Cuadrantes AC y AP del año anterior del equipo, tal como quedaron guardados (ediciones incluidas). */
-  private async loadPreviousYearRotas(
+  /** Cuadrantes AC y AP del periodo `year` del equipo, tal como quedaron guardados (ediciones incluidas). */
+  private async loadPreviousPeriodRotas(
     teamId: number,
     year: number,
-  ): Promise<{ ac?: PreviousYearRota; ap?: PreviousYearRota }> {
+  ): Promise<{ ac?: PreviousPeriodRota; ap?: PreviousPeriodRota }> {
     const rotas = await this.rotaRepository.find({
       where: { teamId, year },
       relations: { assignments: true },
     });
-    const toPrevious = (rotaType: string): PreviousYearRota | undefined => {
+    const toPrevious = (rotaType: string): PreviousPeriodRota | undefined => {
       const rota = rotas.find((candidate) => candidate.rotaType === rotaType);
       return rota
         ? {
@@ -204,7 +215,9 @@ export class RotaService {
       relations: { assignments: true, doctors: true },
     });
     if (!rota) {
-      throw new NotFoundException(`No se ha encontrado ningún cuadrante ${rotaType} para el año ${year}`);
+      throw new NotFoundException(
+        `No se ha encontrado ningún cuadrante ${rotaType} para el periodo ${periodLabel(year)}`,
+      );
     }
 
     return this.responseMapper.toResponse(rota, doctorId);
@@ -217,19 +230,19 @@ export class RotaService {
       order: { rotaType: 'ASC' },
     });
     if (rotas.length === 0) {
-      throw new NotFoundException(`No se ha encontrado ningún cuadrante para el año ${year}`);
+      throw new NotFoundException(`No se ha encontrado ningún cuadrante para el periodo ${periodLabel(year)}`);
     }
 
     return Promise.all(rotas.map((rota) => this.responseMapper.toResponse(rota)));
   }
 
-  /** Borra los cuadrantes AC y AP del año del equipo con sus médicos y asignaciones; los festivos se conservan. */
+  /** Borra los cuadrantes AC y AP del periodo del equipo con sus médicos y asignaciones; los festivos se conservan. */
   async deleteByYear(year: number, teamId?: number): Promise<void> {
     const resolvedTeamId = await this.teamsService.resolveTeamId(teamId);
     await this.dataSource.transaction(async (manager) => {
       const rotas = await manager.find(RotaEntity, { where: { teamId: resolvedTeamId, year } });
       if (rotas.length === 0) {
-        throw new NotFoundException(`No se ha encontrado ningún cuadrante para el año ${year}`);
+        throw new NotFoundException(`No se ha encontrado ningún cuadrante para el periodo ${periodLabel(year)}`);
       }
       for (const rota of rotas) {
         await deleteRotaWithChildren(manager, rota.id);
@@ -238,11 +251,12 @@ export class RotaService {
   }
 
   async replaceDoctor(year: number, rotaType: string, request: ReplaceDoctorDto, teamId?: number) {
+    this.assertInPeriod(year, request.date);
     const resolvedTeamId = await this.teamsService.resolveTeamId(teamId);
     const oldRotaType = request.old_rota_type ?? rotaType;
     // Sólo el cambio entre grupos crea un refuerzo nuevo; su horario se calcula fuera de la transacción.
     const crossGroupShift =
-      oldRotaType === rotaType ? undefined : await this.refuerzoShiftFor(year, request.date, resolvedTeamId);
+      oldRotaType === rotaType ? undefined : await this.refuerzoShiftFor(request.date, resolvedTeamId);
     return this.dataSource.transaction(async (manager) => {
       const rotaRepository = manager.getRepository(RotaEntity);
       const assignmentRepository = manager.getRepository(RotaAssignmentEntity);
@@ -308,8 +322,9 @@ export class RotaService {
   }
 
   async addDoctor(year: number, rotaType: string, request: AddDoctorDto, teamId?: number) {
+    this.assertInPeriod(year, request.date);
     const resolvedTeamId = await this.teamsService.resolveTeamId(teamId);
-    const refuerzoShift = await this.refuerzoShiftFor(year, request.date, resolvedTeamId);
+    const refuerzoShift = await this.refuerzoShiftFor(request.date, resolvedTeamId);
     return this.dataSource.transaction(async (manager) => {
       const rotaRepository = manager.getRepository(RotaEntity);
       const assignmentRepository = manager.getRepository(RotaAssignmentEntity);
@@ -372,9 +387,19 @@ export class RotaService {
       relations: { assignments: true, doctors: true },
     });
     if (!rota) {
-      throw new NotFoundException(`No se ha encontrado ningún cuadrante ${rotaType} para el año ${year}`);
+      throw new NotFoundException(
+        `No se ha encontrado ningún cuadrante ${rotaType} para el periodo ${periodLabel(year)}`,
+      );
     }
     return rota;
+  }
+
+  private assertInPeriod(year: number, date: string): void {
+    if (!isInPeriod(date, year)) {
+      throw new BadRequestException(
+        `La fecha ${date} está fuera del periodo del cuadrante (${periodLabel(year)}).`,
+      );
+    }
   }
 
   private assertInPool(rota: RotaEntity, doctorId: string): void {
@@ -391,9 +416,13 @@ export class RotaService {
     }
   }
 
-  /** Horario de refuerzo del día según la configuración vigente del equipo. */
-  private async refuerzoShiftFor(year: number, date: string, teamId: number): Promise<ShiftDetails> {
+  /**
+   * Horario de refuerzo del día según la configuración vigente del equipo, con los festivos
+   * del año natural de la fecha (el de enero es el año siguiente al de inicio del periodo).
+   */
+  private async refuerzoShiftFor(date: string, teamId: number): Promise<ShiftDetails> {
     const shiftConfig = await this.teamsService.shiftConfigOf(teamId);
+    const year = Number(date.slice(0, 4));
     let holidays: Set<Date>;
     try {
       holidays = await this.holidayDates(year);
@@ -431,4 +460,8 @@ export class RotaService {
     });
     return this.responseMapper.toResponse(refreshed);
   }
+}
+
+function toDateSet(holidays: HolidayRecord[]): Set<Date> {
+  return new Set(holidays.map((holiday) => fromIsoDate(holiday.date)));
 }
