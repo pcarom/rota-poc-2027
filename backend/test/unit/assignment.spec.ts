@@ -5,7 +5,6 @@ import {
   AP_POOL_8,
   HOLIDAYS_2026,
   YEAR_2026,
-  seededRandom,
   toHolidaySet,
 } from '../helpers/fixtures';
 
@@ -18,7 +17,7 @@ import {
 import { addDays, toIsoDate } from '../../src/common/date.utils';
 import { classifyDay, classifyYear } from '../../src/holidays/holidays.service';
 import { PreviousYear, PreviousYearRota } from '../../src/scheduling/continuation';
-import { RotaSchedule } from '../../src/scheduling/scheduling.types';
+import { DayAssignment, DoctorInput, RotaSchedule } from '../../src/scheduling/scheduling.types';
 
 describe('Assignment domain', () => {
   const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
@@ -563,9 +562,9 @@ describe('Continuidad con el año anterior', () => {
   const days2026 = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
   const dayBefore2026 = days2025[days2025.length - 1];
 
-  // Lo que persistiría el servicio: orden del grupo y filas por fecha y orden de inserción.
-  const toPreviousRota = (rota: RotaSchedule): PreviousYearRota => ({
-    poolOrder: rota.poolOrder,
+  // Lo que persistiría el servicio: orden del grupo (el de la petición) y filas por fecha y orden de inserción.
+  const toPreviousRota = (rota: RotaSchedule, pool: DoctorInput[]): PreviousYearRota => ({
+    poolOrder: pool,
     assignments: rota.schedule.flatMap((day) =>
       day.doctors.map((entry) => ({
         date: toIsoDate(day.date),
@@ -574,68 +573,144 @@ describe('Continuidad con el año anterior', () => {
       })),
     ),
   });
-  const firstYear = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, undefined, seededRandom(7));
+  const firstYear = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025);
   const previousYear: PreviousYear = {
     days: days2025,
-    ac: toPreviousRota(firstYear.ac),
-    ap: toPreviousRota(firstYear.ap),
+    ac: toPreviousRota(firstYear.ac, AC_POOL_4),
+    ap: toPreviousRota(firstYear.ap, AP_POOL_17),
   };
   const doctorsOn = (rota: RotaSchedule, date: string, role?: string) =>
     (rota.schedule.find((day) => toIsoDate(day.date) === date)?.doctors ?? [])
       .filter((entry) => !role || (entry.role ?? 'guardia') === role)
       .map((entry) => entry.doctorId);
 
-  it('no llama a random para el tipo que continúa el año anterior', () => {
-    const random = jest.fn(() => 0.5);
-    generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, random, previousYear);
-    expect(random).not.toHaveBeenCalled();
-  });
-
-  it('con continuidad sólo para AC, el grupo AP se baraja', () => {
-    const random = jest.fn(() => 0.5);
-    generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, random, {
+  it('con continuidad sólo para AC, el grupo AP se asigna en el orden recibido', () => {
+    const { ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, {
       days: days2025,
       ac: previousYear.ac,
     });
-    expect(random).toHaveBeenCalled();
+    const withoutPrevious = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026);
+    expect(ap.schedule.map((day) => day.doctors.map((entry) => entry.doctorId))).toEqual(
+      withoutPrevious.ap.schedule.map((day) => day.doctors.map((entry) => entry.doctorId)),
+    );
   });
 
-  it('sin médicos en común con el año anterior se baraja como siempre', () => {
-    const random = jest.fn(() => 0.5);
+  it('sin médicos en común con el año anterior no hay continuación y todo sigue el orden recibido', () => {
     const otherPool = AC_POOL_4.map((doctor) => ({ ...doctor, id: `otro-${doctor.id}` }));
-    generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, dayBefore2026, random, {
+    const { ac } = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, dayBefore2026, {
       days: days2025,
       ac: previousYear.ac,
     });
-    expect(random).toHaveBeenCalled();
+    const withoutPrevious = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, dayBefore2026);
+    expect(ac.schedule.map((day) => day.doctors[0].doctorId)).toEqual(
+      withoutPrevious.ac.schedule.map((day) => day.doctors[0].doctorId),
+    );
   });
 
-  it(
-    'encadenar dos años: mismo orden, la guardia AC del 1-1 es la del siguiente al del 31-12 y nadie del 31-12 repite',
-    () => {
-      const first = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, undefined, seededRandom(7));
-      const chained: PreviousYear = {
-        days: days2025,
-        ac: toPreviousRota(first.ac),
-        ap: toPreviousRota(first.ap),
-      };
-      const second = generateRotas(
-        YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, seededRandom(99), chained,
+  it('con el grupo en otro orden que el año anterior, se asigna en el nuevo y la guardia del 1-1 es la siguiente en él', () => {
+    const reordered = [...AC_POOL_4].reverse();
+    const second = generateRotas(YEAR_2026, reordered, AP_POOL_17, days2026, dayBefore2026, previousYear);
+    const order = reordered.map((doctor) => doctor.id);
+
+    const last = doctorsOn(firstYear.ac, '2025-12-31', 'guardia')[0];
+    const expected = order[(order.indexOf(last) + 1) % order.length];
+    expect(doctorsOn(second.ac, '2026-01-01', 'guardia')).toEqual([expected]);
+    expect(second.ac.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(order);
+  });
+
+  it('encadenar dos años: mismo grupo, la guardia AC del 1-1 es la del siguiente al del 31-12 y nadie del 31-12 repite', () => {
+    const first = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025);
+    const chained: PreviousYear = {
+      days: days2025,
+      ac: toPreviousRota(first.ac, AC_POOL_4),
+      ap: toPreviousRota(first.ap, AP_POOL_17),
+    };
+    const second = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, chained);
+
+    expect(second.ac.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AC_POOL_4.map((doctor) => doctor.id));
+    expect(second.ap.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AP_POOL_17.map((doctor) => doctor.id));
+
+    for (const [previousRota, rota] of [[first.ac, second.ac], [first.ap, second.ap]] as const) {
+      const worked = doctorsOn(previousRota, '2025-12-31');
+      const working = doctorsOn(rota, '2026-01-01');
+      expect(working.filter((id) => worked.includes(id))).toEqual([]);
+    }
+
+    const order = AC_POOL_4.map((doctor) => doctor.id);
+    const last = doctorsOn(first.ac, '2025-12-31', 'guardia')[0];
+    const expected = order[(order.indexOf(last) + 1) % order.length];
+    expect(doctorsOn(second.ac, '2026-01-01', 'guardia')).toEqual([expected]);
+  });
+});
+
+describe('generateRotas — orden del grupo', () => {
+  const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
+  const iso = (date: Date) => date.toISOString().slice(0, 10);
+  const firstGuardia = (schedule: DayAssignment[]) =>
+    schedule[0].doctors.find((doctor) => doctor.role === 'guardia')!.doctorId;
+  const rotatedBy = (pool: DoctorInput[], shift: number) => [...pool.slice(shift), ...pool.slice(0, shift)];
+
+  it('es determinista: dos ejecuciones dan el mismo resultado', () => {
+    const runs = [1, 2].map(() => generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications));
+    expect(runs[0].ac.schedule).toEqual(runs[1].ac.schedule);
+    expect(runs[0].ap.schedule).toEqual(runs[1].ap.schedule);
+  });
+
+  it('empieza el año por el primero del grupo recibido, en AC y en AP', () => {
+    const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications);
+    expect(firstGuardia(ac.schedule)).toBe(AC_POOL_4[0].id);
+    expect(firstGuardia(ap.schedule)).toBe(AP_POOL_17[0].id);
+
+    const reversed = generateRotas(
+      YEAR_2026, [...AC_POOL_4].reverse(), [...AP_POOL_17].reverse(), dayClassifications,
+    );
+    expect(firstGuardia(reversed.ac.schedule)).toBe(AC_POOL_4[AC_POOL_4.length - 1].id);
+    expect(firstGuardia(reversed.ap.schedule)).toBe(AP_POOL_17[AP_POOL_17.length - 1].id);
+  });
+
+  it('las estadísticas conservan el orden recibido del grupo', () => {
+    const reversedAc = [...AC_POOL_4].reverse();
+    const { ac, ap } = generateRotas(YEAR_2026, reversedAc, AP_POOL_17, dayClassifications);
+    expect(ac.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(reversedAc.map((doctor) => doctor.id));
+    expect(ap.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AP_POOL_17.map((doctor) => doctor.id));
+  });
+
+  const permutations: Array<[string, (pool: DoctorInput[]) => DoctorInput[]]> = [
+    ['original', (pool) => pool],
+    ['invertido', (pool) => [...pool].reverse()],
+    ['rotado en 1', (pool) => rotatedBy(pool, 1)],
+    ['rotado a la mitad', (pool) => rotatedBy(pool, Math.floor(pool.length / 2))],
+  ];
+
+  describe('con cualquier orden, cumple las reglas', () => {
+    it.each(permutations)('orden %s', (_name, permute) => {
+      const { ac, ap } = generateRotas(
+        YEAR_2026,
+        permute(AC_POOL_4),
+        permute(AP_POOL_17),
+        dayClassifications,
       );
 
-      expect(second.ac.poolOrder.map((doctor) => doctor.id)).toEqual(first.ac.poolOrder.map((doctor) => doctor.id));
-      expect(second.ap.poolOrder.map((doctor) => doctor.id)).toEqual(first.ap.poolOrder.map((doctor) => doctor.id));
-
-      for (const [previousRota, rota] of [[first.ac, second.ac], [first.ap, second.ap]] as const) {
-        const worked = doctorsOn(previousRota, '2025-12-31');
-        const working = doctorsOn(rota, '2026-01-01');
-        expect(working.filter((id) => worked.includes(id))).toEqual([]);
+      expect(ac.warnings).toEqual([]);
+      // El grupo real de 17 AP supera las 425h/año con la guardia AP corregida (era
+      // 7h/12h, el horario del refuerzo, por error) sea cual sea el orden: el aviso de
+      // grupo demasiado pequeño no depende del orden, sólo las reglas de más abajo
+      // (horas mínimas AC, descanso AP).
+      expect(ap.warnings).toHaveLength(1);
+      expect(ap.warnings[0]).toMatch(/demasiado pequeño para AP/);
+      for (const doctor of ac.stats.doctors) {
+        for (let month = 1; month <= 12; month += 1) {
+          expect(doctor.monthlyHours[String(month)]).toBeGreaterThanOrEqual(135);
+        }
       }
-
-      const order = first.ac.poolOrder.map((doctor) => doctor.id);
-      const last = doctorsOn(first.ac, '2025-12-31', 'guardia')[0];
-      const expected = order[(order.indexOf(last) + 1) % order.length];
-      expect(doctorsOn(second.ac, '2026-01-01', 'guardia')).toEqual([expected]);
-    },
-  );
+      const apByDate = new Map(ap.schedule.map((day) => [iso(day.date), day]));
+      for (const day of ap.schedule) {
+        const today = new Set(day.doctors.map((doctor) => doctor.doctorId));
+        expect(today.size).toBe(day.doctors.length);
+        for (const doctor of apByDate.get(addDays(iso(day.date), 1))?.doctors ?? []) {
+          expect(today.has(doctor.doctorId)).toBe(false);
+        }
+      }
+    });
+  });
 });

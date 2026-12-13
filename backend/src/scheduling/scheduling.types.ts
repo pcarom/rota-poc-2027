@@ -64,8 +64,6 @@ export interface RotaSchedule {
   year: number;
   rotaType: RotaType;
   doctorsPerDay: number;
-  /** Grupo en el orden (barajado) con que se generó el cuadrante */
-  poolOrder: DoctorInput[];
   schedule: DayAssignment[];
   stats: StatsResponse;
   warnings: string[];

@@ -82,7 +82,7 @@ export interface RotaResponse {
   // 'wheels' y 'balanced': métodos retirados que pueden conservar los cuadrantes antiguos.
   strategy: typeof ASSIGNMENT_METHOD | 'wheels' | 'balanced';
   generated_at: Date;
-  /** Ids de los médicos del grupo en el orden (barajado) con que se generó el cuadrante */
+  /** Ids de los médicos del grupo en el orden con que se generó el cuadrante */
   doctor_order: string[];
   schedule: DayAssignment[];
   stats: StatsResponse;
