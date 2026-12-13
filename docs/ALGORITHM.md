@@ -4,8 +4,8 @@
 
 El algoritmo de planificación genera de una vez los dos cuadrantes del año, **AC y AP**, con grupos de médicos separados (`generateRotas`). Cada día tiene:
 
-- **1 guardia AC** (grupo AC) y **1 guardia AP** (grupo AP), siempre con el mismo horario (`guardiaShiftDetails`, `scheduling/shifts.ts`), hasta 2026 y desde 2027; sólo cambian las horas por tipo de día desde 2027 (`SHIFTS_2027_FROM_YEAR`).
-- **1 refuerzo**, o **2** en un festivo especial de sanidad (24, 25 y 31 dic, 1 y 6 ene), en un festivo precedido de otro festivo o, desde 2027, en cualquier sábado (sea festivo o no). El refuerzo tiene su propio horario (`refuerzoShiftDetails`), distinto del de la guardia del día, y lo cubre el grupo AP, salvo los que necesita un AC para llegar a sus horas del mes.
+- **1 guardia AC** (grupo AC) y **1 guardia AP** (grupo AP), siempre con el mismo horario (`guardiaShiftDetails`, `scheduling/shifts.ts`), hasta 2026 y desde 2027; desde 2027 (`SHIFTS_2027_FROM_YEAR`) las horas salen de la configuración de horarios del equipo (`teams.shift_config`) por categoría de día.
+- **1 refuerzo**, o **2** en un festivo precedido de otro festivo (regla fija) o cuando la categoría del día lo configure así (desde 2027; por defecto sólo el festivo especial de sanidad: 24, 25 y 31 dic, 1 y 6 ene). El refuerzo tiene su propio horario (`refuerzoShiftDetails`), distinto del de la guardia del día, y lo cubre el grupo AP, salvo los que necesita un AC para llegar a sus horas del mes.
 
 Para **AC**, cada médico debe llegar a **135h cada mes** (1.620h/año). Para **AP**, cada médico tiene un **máximo de 425h/año**; con la guardia AP tan larga como la de AC, el aviso blando existente (paso 5) salta con pools realistas (ver el ejemplo del grupo real de 17 más abajo). Hasta 2026, la guardia (AC y AP) dura 17h laborable, 18h sábado y 23h festivo, y el refuerzo 7h (15:00–22:00) de lunes a sábado y 12h (10:00–22:00) en festivo; desde 2027, la guardia y el refuerzo tienen horas propias y distintas por tipo de día (ver «Tipos de Día y Duraciones»).
 
@@ -40,10 +40,10 @@ generar_rotas(año, grupo_AC, grupo_AP, clasificaciones_días):
 
 ### 2. Cobertura diaria
 
-La cobertura es fija y no crece con el tamaño del pool: 1 guardia AC, 1 guardia AP y `refuerzosForDay(día, día_anterior)` refuerzos:
+La cobertura es fija y no crece con el tamaño del pool: 1 guardia AC, 1 guardia AP y `refuerzosForDay(día, día_anterior, config)` refuerzos:
 
-- **2** si el día es un festivo especial de sanidad (`DayInfo.specialHoliday`), un festivo cuyo día anterior también es festivo o, desde 2027, cualquier sábado (sea festivo o no). Un festivo especial que además sigue a otro festivo (25 dic, 1 ene) sigue teniendo 2, no 3.
-- **1** en el resto de días, incluidos los festivos aislados y el primero de una serie.
+- **2** si el día es un festivo cuyo día anterior también es festivo (regla fija), o si su categoría configura 2 refuerzos. Antes de 2027 la configuración se ignora y sólo el festivo especial de sanidad (`DayInfo.specialHoliday`) lleva 2; desde 2027 la categoría (`dayCategory`) toma `config[categoría].refuerzos` de la `ShiftConfig` del equipo (por defecto 2 en festivo especial y 1 en el resto, sábados incluidos). Un festivo especial que además sigue a otro festivo (25 dic, 1 ene) sigue teniendo 2, no 3.
+- **1** en el resto de días con la configuración por defecto, incluidos los festivos aislados, los sábados y el primero de una serie.
 
 Los domingos cuentan como festivo. El 1 de enero no tiene día anterior en el año clasificado: `RotaService.generate` clasifica el 31 de diciembre anterior y lo pasa como `dayBeforeYear` (aunque, como el 31 de diciembre es siempre festivo especial, el 1 de enero lleva siempre 2).
 
@@ -111,9 +111,9 @@ Si algún médico incumple su límite (por debajo en AC, por encima en AP), la r
 | RD-1 | Grupos AC/AP separados — un médico pertenece a un solo grupo | **Dura** — `RotaService.generate` rechaza con 400 un médico en los dos grupos |
 | RD-2 | Día de descanso: asignado (guardia o refuerzo) en D → no disponible en D+1 dentro del grupo; nadie hace guardia y refuerzo el mismo día | **Dura** para grupos >= 2 × pico de plazas; **blanda** para grupos más pequeños. El refuerzo AC se coloca a propósito en D−1 de su guardia |
 | RD-3 | Horas: mínimo 135h/mes y 1.620h/año AC, máximo 425h/año AP por médico | **Blanda** — si no se cumple, la rota se genera con un aviso y la desviación en las estadísticas |
-| RD-4 | Cobertura: 1 guardia AC, 1 guardia AP y 1 refuerzo al día; 2 refuerzos en festivo especial, precedido de otro festivo o, desde 2027, en cualquier sábado | **Dura** — `refuerzosForDay` |
-| RD-5 | Guardia (AC y AP) y refuerzos: horas de festivo | **Dura** — duración tomada de `guardiaShiftDetails` (guardia) y `refuerzoShiftDetails` (refuerzo), en todos los años; el refuerzo nunca comparte horario con la guardia del día |
-| RD-6 | Guardia (AC y AP) y refuerzos: horas del resto de la semana | **Dura** — duración tomada de `guardiaShiftDetails` (guardia) y `refuerzoShiftDetails` (refuerzo); desde 2027 el sábado tiene su propio horario de guardia (24h) y de refuerzo (12h), distinto del resto de la semana |
+| RD-4 | Cobertura: 1 guardia AC, 1 guardia AP y 1 refuerzo al día; 2 refuerzos en festivo precedido de otro festivo (fijo) o según la configuración del equipo (desde 2027; por defecto, festivo especial) | **Dura** — `refuerzosForDay` |
+| RD-5 | Guardia (AC y AP) y refuerzos: horas de festivo | **Dura** — duración tomada de `guardiaShiftDetails` (guardia) y `refuerzoShiftDetails` (refuerzo), en todos los años (desde 2027, de la configuración del equipo para la categoría festivo o festivo especial); el refuerzo nunca comparte horario con la guardia del día |
+| RD-6 | Guardia (AC y AP) y refuerzos: horas del resto de la semana | **Dura** — duración tomada de `guardiaShiftDetails` (guardia) y `refuerzoShiftDetails` (refuerzo); desde 2027, de la configuración del equipo: por defecto el sábado no festivo tiene su propio horario de guardia (24h) y de refuerzo (12h), distinto del resto de la semana |
 | RD-7 | Refuerzo AC sólo en D−1 de una guardia suya del mismo mes y sólo si le faltan horas | **Dura** — `planAcRefuerzos` |
 
 ---
@@ -146,7 +146,7 @@ Los objetivos 2-4 los persiguen las ruedas: cada rueda reparte sus turnos con ±
 
 ## Tipos de Día y Duraciones
 
-La clasificación del día (festivo / sábado / laborable) es común a AC y AP y no cambia con el año. **Precedencia:** Festivo > Sábado > Laborable; un sábado que también es festivo se clasifica como `festivo`, a efectos de estadísticas y de la regla del segundo festivo consecutivo. Las **duraciones de turno** sí dependen del año: hasta 2026 son las de siempre; desde 2027 (`SHIFTS_2027_FROM_YEAR`) cambian la guardia y el refuerzo. Las calcula `scheduling/shifts.ts`: `guardiaShiftDetails(fecha, tipoDía)` para la guardia, `refuerzoShiftDetails(fecha, tipoDía)` para el refuerzo, y `usesShifts2027(fecha)` marca qué régimen aplica.
+La clasificación del día (festivo / sábado / laborable) es común a AC y AP y no cambia con el año. **Precedencia:** Festivo > Sábado > Laborable; un sábado que también es festivo se clasifica como `festivo`, a efectos de estadísticas y de la regla del segundo festivo consecutivo. Las **duraciones de turno** sí dependen del año: hasta 2026 son las de siempre; desde 2027 (`SHIFTS_2027_FROM_YEAR`) la guardia y el refuerzo salen de la configuración de horarios del equipo (`ShiftConfig`, `scheduling/shift-config.ts`). Las calcula `scheduling/shifts.ts`: `guardiaShiftDetails(día, config)` para la guardia, `refuerzoShiftDetails(día, config)` para el refuerzo, y `usesShifts2027(fecha)` marca qué régimen aplica. Desde 2027 el horario lo fija la categoría del día (`dayCategory`), primera que aplique: festivo especial > festivo (también en sábado o domingo) > sábado > domingo > viernes > lunes a jueves; esa precedencia sólo elige el horario y no sustituye la clasificación de arriba.
 
 ### Hasta 2026
 
@@ -173,12 +173,14 @@ El refuerzo que hace un AC tiene este mismo horario.
 
 ### Desde 2027
 
-La guardia sigue siendo idéntica en AC y AP (`guardiaShiftDetails`), ahora con horas propias por tipo de día; el refuerzo, de AP o de AC, mantiene su propio horario (`refuerzoShiftDetails`), distinto del de la guardia:
+La guardia sigue siendo idéntica en AC y AP (`guardiaShiftDetails`), ahora con horas por categoría de día tomadas de la configuración del equipo; el refuerzo, de AP o de AC, mantiene su propio horario (`refuerzoShiftDetails`), distinto del de la guardia. La tabla recoge los **valores por defecto** (`DEFAULT_SHIFT_CONFIG`) que cada equipo puede cambiar con «Horarios» (`PUT /teams/:teamId/shift-config`):
 
 | Condición | Guardia (AC y AP) | Refuerzos | Duración refuerzo | Turno refuerzo |
 |-----------|--------------------|-----------|--------------------|-----------------|
-| Sábado (festivo o no) | 24h (09:00 → 09:00+1) | 2 | 12h | 10:00 → 22:00 |
-| Domingo, o festivo entre semana | 23h (09:00 → 08:00+1) | 1 (2 si festivo especial o precedido de otro festivo) | 12h | 10:00 → 22:00 |
+| Festivo especial | 23h (09:00 → 08:00+1) | 2 | 12h | 10:00 → 22:00 |
+| Festivo (también en sábado o domingo) | 23h (09:00 → 08:00+1) | 1 (2 si precedido de otro festivo) | 12h | 10:00 → 22:00 |
+| Sábado no festivo | 24h (09:00 → 09:00+1) | 1 | 12h | 10:00 → 22:00 |
+| Domingo no festivo | 23h (09:00 → 08:00+1) | 1 | 12h | 10:00 → 22:00 |
 | Viernes laborable | 18h (15:00 → 09:00+1) | 1 | 7h | 15:00 → 22:00 |
 | Lunes a jueves laborable | 17h (15:00 → 08:00+1) | 1 | 7h | 15:00 → 22:00 |
 

@@ -1,3 +1,4 @@
+import { DEFAULT_SHIFT_CONFIG } from '../../src/scheduling/shift-config';
 import {
   AC_POOL_4,
   AP_POOL_12,
@@ -218,10 +219,10 @@ describe('Rueda única de guardias', () => {
   });
 
   describe('integrado en generateRotas (2026)', () => {
-    const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
+    const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
 
     it('la guardia AC recorre el grupo en el orden recibido, en una sola rueda todo el año', () => {
-      const { ac } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications);
+      const { ac } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, DEFAULT_SHIFT_CONFIG);
 
       const guardias = ac.schedule.map(
         (day) => day.doctors.find((doctor) => doctor.role === 'guardia')!.doctorId,
@@ -235,7 +236,7 @@ describe('Rueda única de guardias', () => {
         YEAR_2026,
         AC_POOL_4,
         AP_POOL_17,
-        dayClassifications,
+        dayClassifications, DEFAULT_SHIFT_CONFIG,
       );
 
       const counts = new Map<string, number>();
@@ -281,7 +282,7 @@ describe('Corrección de la resonancia semanal con 5 médicos (rueda de refuerzo
   });
 
   it.each([4, 17])('con %i médicos el cuadrante es idéntico con o sin la corrección', (n) => {
-    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
+    const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
     const input = {
       pool: poolOf(n),
       days: yearDays,
@@ -325,10 +326,10 @@ describe('Refuerzos y descanso en la rueda única', () => {
 });
 
 describe('Rueda única integrada en generateRota', () => {
-  const classifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
+  const classifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
 
   it('mantiene estadísticas, avisos y descanso con un grupo AP', () => {
-    const rota = generateRota(YEAR_2026, 'AP', AP_POOL_12, classifications);
+    const rota = generateRota(YEAR_2026, 'AP', AP_POOL_12, classifications, DEFAULT_SHIFT_CONFIG);
 
     expect(rota.schedule).toHaveLength(365);
     expect(rota.stats.doctors).toHaveLength(AP_POOL_12.length);
@@ -343,7 +344,7 @@ describe('Rueda única integrada en generateRota', () => {
   });
 
   it('funciona con el grupo AC mínimo', () => {
-    const rota = generateRota(YEAR_2026, 'AC', AC_POOL_4, classifications);
+    const rota = generateRota(YEAR_2026, 'AC', AC_POOL_4, classifications, DEFAULT_SHIFT_CONFIG);
     expect(rota.schedule.every((d) => d.doctors.length === 1)).toBe(true);
   });
 });

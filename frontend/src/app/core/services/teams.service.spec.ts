@@ -3,14 +3,15 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TeamsService } from './teams.service';
 import { Team } from '../models/team.model';
+import { defaultShiftConfig } from '../testing/default-shift-config';
 
 describe('TeamsService', () => {
   let service: TeamsService;
   let httpTesting: HttpTestingController;
 
   const teams: Team[] = [
-    { id: 1, name: 'Equipo principal', doctors: [] },
-    { id: 2, name: 'Urgencias Norte', doctors: [] },
+    { id: 1, name: 'Equipo principal', doctors: [], shift_config: defaultShiftConfig() },
+    { id: 2, name: 'Urgencias Norte', doctors: [], shift_config: defaultShiftConfig() },
   ];
 
   beforeEach(() => {
@@ -80,5 +81,20 @@ describe('TeamsService', () => {
     req.flush({ id: 1, name: 'Equipo principal', doctors });
 
     expect(service.selectedTeam()?.doctors).toEqual(doctors);
+  });
+
+  it('guarda los horarios con PUT y actualiza el equipo en la lista', () => {
+    load();
+    const config = defaultShiftConfig();
+    config.saturday.refuerzo = { start: '09:00', end: '15:00' };
+
+    service.updateShiftConfig(2, config).subscribe();
+    const req = httpTesting.expectOne('/api/v1/teams/2/shift-config');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual(config);
+    req.flush({ id: 2, name: 'Urgencias Norte', doctors: [], shift_config: config });
+
+    expect(service.teams().find((team) => team.id === 2)?.shift_config.saturday.refuerzo.end).toBe('15:00');
+    expect(service.teams().find((team) => team.id === 1)?.shift_config.saturday.refuerzo.end).toBe('22:00');
   });
 });

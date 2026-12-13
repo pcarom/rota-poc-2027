@@ -335,14 +335,15 @@ describe('Exportación del cuadrante a Excel', () => {
       }
     }
 
-    // El refuerzo del sábado siempre lo cubre (al menos uno) el propio grupo AP; la
-    // guardia AC del mismo día es el otro dato fijo que exige el plan.
+    // Con la configuración por defecto el sábado lleva un único refuerzo, de AP o de AC.
     const sabadoAc = ac2027.schedule.find((dia: { date: string }) => dia.date === '2027-01-09');
     const guardiaApi = sabadoAc.doctors.find((doctor: { role: string }) => doctor.role === 'guardia');
     expect(guardiaApi).toMatchObject({ duration_hours: 24, shift_start: '09:00', shift_end: '09:00+1' });
 
     const sabadoAp = ap2027.schedule.find((dia: { date: string }) => dia.date === '2027-01-09');
-    const refuerzoApi = sabadoAp.doctors.find((doctor: { role: string }) => doctor.role === 'refuerzo');
+    const refuerzoApi = [...sabadoAc.doctors, ...sabadoAp.doctors].find(
+      (doctor: { role: string }) => doctor.role === 'refuerzo',
+    );
     expect(refuerzoApi).toMatchObject({ duration_hours: 12, shift_start: '10:00', shift_end: '22:00' });
 
     const exportacion = await app.inject({ method: 'GET', url: '/api/v1/rota/2027/export' });
@@ -358,7 +359,7 @@ describe('Exportación del cuadrante a Excel', () => {
     expect(sabado.getCell(6).value).toBe(24);
     expect(sabado.getCell(8).value).toBe('09:00–09:00+1');
     expect(sabado.getCell(9).value).toBe(24);
-    expect(String(sabado.getCell(10).value).split(', ')).toHaveLength(2);
+    expect(String(sabado.getCell(10).value).split(', ')).toHaveLength(1);
     expect(sabado.getCell(11).value).toBe('10:00–22:00');
     expect(sabado.getCell(12).value).toBe(12);
   });

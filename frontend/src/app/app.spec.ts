@@ -1,3 +1,4 @@
+import { defaultShiftConfig } from './core/testing/default-shift-config';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -108,8 +109,8 @@ describe('App', () => {
     const rotas = options?.rotas ?? [mockAcRotaResponse];
 
     httpTesting.expectOne('/api/v1/teams').flush([
-      { id: 1, name: 'Equipo principal', doctors },
-      { id: 2, name: 'Urgencias Norte', doctors: [] },
+      { id: 1, name: 'Equipo principal', doctors, shift_config: defaultShiftConfig() },
+      { id: 2, name: 'Urgencias Norte', doctors: [], shift_config: defaultShiftConfig() },
     ]);
 
     const configReq = httpTesting.expectOne('/api/v1/config');
@@ -1017,6 +1018,48 @@ describe('App', () => {
       expect(fixture.nativeElement.querySelector('.field-error').textContent.trim()).toBe(
         'No se ha podido crear el equipo: Ya existe un equipo llamado «Equipo principal».',
       );
+    });
+
+    it('abre los horarios del equipo activo, los guarda y avisa', () => {
+      const { fixture, notifications } = setup();
+      (fixture.nativeElement.querySelector('.btn-shifts-team') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.dialog-title').textContent).toBe('Horarios de Equipo principal');
+
+      const end: HTMLSelectElement = fixture.nativeElement.querySelector(
+        'tr[data-category="saturday"] select[data-field="refuerzo-end"]',
+      );
+      end.value = '15:00';
+      end.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('.btn-submit') as HTMLButtonElement).click();
+
+      const req = httpTesting.expectOne('/api/v1/teams/1/shift-config');
+      expect(req.request.method).toBe('PUT');
+      const config = req.request.body;
+      expect(config.saturday.refuerzo.end).toBe('15:00');
+      req.flush({ id: 1, name: 'Equipo principal', doctors: mockDoctors, shift_config: config });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.dialog-title')).toBeFalsy();
+      expect(notifications.notifications().at(-1)?.message).toBe('Horarios guardados.');
+    });
+
+    it('muestra en el diálogo el error del servidor al guardar los horarios', () => {
+      const { fixture } = setup();
+      (fixture.nativeElement.querySelector('.btn-shifts-team') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('.btn-submit') as HTMLButtonElement).click();
+
+      httpTesting
+        .expectOne('/api/v1/teams/1/shift-config')
+        .flush({ message: 'Falta la configuración de Sábado.' }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.field-error').textContent.trim()).toBe(
+        'No se han podido guardar los horarios: Falta la configuración de Sábado.',
+      );
+      expect(fixture.nativeElement.querySelector('.dialog-title')).toBeTruthy();
     });
 
     it('borra el equipo activo tras confirmar y pasa al primero', () => {

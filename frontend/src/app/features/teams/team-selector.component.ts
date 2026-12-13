@@ -3,18 +3,20 @@ import { TeamsService } from '../../core/services/teams.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { extractErrorMessage } from '../../core/http-error';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
+import { ShiftConfig } from '../../core/models/team.model';
 import { TeamNameDialogComponent } from './team-name-dialog.component';
+import { ShiftConfigDialogComponent } from './shift-config-dialog.component';
 
 type NameDialog = { mode: 'create' } | { mode: 'rename'; teamId: number; name: string };
 
 /**
  * Desplegable del equipo activo, encima de la lista de médicos, con las acciones para
- * crear, renombrar y borrar equipos. Avisa con `teamSelected` cuando cambia el equipo activo.
+ * crear, renombrar, configurar los horarios y borrar equipos. Avisa con `teamSelected` cuando cambia el equipo activo.
  */
 @Component({
   selector: 'app-team-selector',
   standalone: true,
-  imports: [TeamNameDialogComponent, ConfirmDialogComponent],
+  imports: [TeamNameDialogComponent, ShiftConfigDialogComponent, ConfirmDialogComponent],
   template: `
     <div class="team-selector">
       <label class="team-label" for="team-select">Equipo</label>
@@ -34,6 +36,9 @@ type NameDialog = { mode: 'create' } | { mode: 'rename'; teamId: number; name: s
         </button>
         <button type="button" class="btn-team btn-rename-team" [disabled]="disabled() || !selected()" (click)="openRename()">
           Renombrar
+        </button>
+        <button type="button" class="btn-team btn-shifts-team" [disabled]="disabled() || !selected()" (click)="shiftsDialog.set(true)">
+          Horarios
         </button>
         <button
           type="button"
@@ -57,6 +62,17 @@ type NameDialog = { mode: 'create' } | { mode: 'rename'; teamId: number; name: s
         [saving]="saving()"
         (saved)="onNameSaved(dialog, $event)"
         (cancelled)="closeNameDialog()"
+      />
+    }
+
+    @if (shiftsDialog() && selected(); as team) {
+      <app-shift-config-dialog
+        [title]="'Horarios de ' + team.name"
+        [config]="team.shift_config"
+        [error]="shiftsError()"
+        [saving]="saving()"
+        (saved)="onShiftsSaved(team.id, $event)"
+        (cancelled)="closeShiftsDialog()"
       />
     }
 
@@ -148,6 +164,8 @@ export class TeamSelectorComponent {
 
   protected readonly nameDialog = signal<NameDialog | null>(null);
   protected readonly nameError = signal('');
+  protected readonly shiftsDialog = signal(false);
+  protected readonly shiftsError = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly confirmDelete = signal(false);
 
@@ -196,6 +214,27 @@ export class TeamSelectorComponent {
         this.nameError.set(
           extractErrorMessage(err, dialog.mode === 'create' ? 'No se ha podido crear el equipo' : 'No se ha podido renombrar el equipo'),
         );
+      },
+    });
+  }
+
+  closeShiftsDialog(): void {
+    this.shiftsDialog.set(false);
+    this.shiftsError.set(null);
+  }
+
+  onShiftsSaved(teamId: number, config: ShiftConfig): void {
+    this.saving.set(true);
+    this.shiftsError.set(null);
+    this.teamsService.updateShiftConfig(teamId, config).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.closeShiftsDialog();
+        this.notificationService.show('Horarios guardados.', 'success');
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.shiftsError.set(extractErrorMessage(err, 'No se han podido guardar los horarios'));
       },
     });
   }

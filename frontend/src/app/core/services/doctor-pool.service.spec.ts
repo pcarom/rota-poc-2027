@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { DoctorPoolService } from './doctor-pool.service';
 import { Doctor } from '../models/doctor.model';
 import { Team } from '../models/team.model';
+import { defaultShiftConfig } from '../testing/default-shift-config';
 
 describe('DoctorPoolService', () => {
   let service: DoctorPoolService;
@@ -15,7 +16,7 @@ describe('DoctorPoolService', () => {
     { id: 'doc-011', name: 'Dr. Navarro', department: 'Urologia', rota_type: 'AP' },
   ];
 
-  const team = (doctors: Doctor[], id = 1): Team => ({ id, name: `Equipo ${id}`, doctors });
+  const team = (doctors: Doctor[], id = 1): Team => ({ id, name: `Equipo ${id}`, doctors, shift_config: defaultShiftConfig() });
 
   beforeEach(() => {
     TestBed.configureTestingModule({

@@ -443,6 +443,19 @@ describe('HTTP contract', () => {
     ]);
   });
 
+  it('responde 502 en español, no 500, si no puede obtener los festivos para el horario del refuerzo', async () => {
+    fetchSpy.mockRejectedValue(new Error('sin red'));
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/rota/2035/AC/add',
+      payload: { date: '2035-01-02', doctor_id: 'doc-1' },
+    });
+
+    expect(response.statusCode).toBe(502);
+    expect(response.json().message).toBe('No se han podido obtener los festivos de 2035: sin red');
+  });
+
   it('cuenta el 31 de diciembre anterior, ahora siempre festivo especial, para el 1 de enero', async () => {
     const [ac, ap] = (await generate()).json();
     const refuerzos =
@@ -466,7 +479,7 @@ describe('HTTP contract', () => {
   });
 
   describe('horarios 2027: guardia única AC/AP y refuerzos propios', () => {
-    it('un sábado de 2027 tiene guardias AC y AP de 24h y dos refuerzos', async () => {
+    it('un sábado de 2027 tiene guardias AC y AP de 24h y un refuerzo', async () => {
       const [ac, ap] = (await generate({ year: 2027 })).json();
       // 2027-01-09 es sábado.
       const acDay = byDate(ac.schedule).get('2027-01-09')!;
@@ -476,7 +489,7 @@ describe('HTTP contract', () => {
       expect(apDay).toMatchObject({ duration_hours: 24, shift_start: '09:00', shift_end: '09:00+1' });
 
       const refuerzos = withRole(acDay, 'refuerzo').length + withRole(apDay, 'refuerzo').length;
-      expect(refuerzos).toBe(2);
+      expect(refuerzos).toBe(1);
     });
 
     it('un refuerzo añadido a mano en AP suma 7h un viernes y 12h un sábado', async () => {

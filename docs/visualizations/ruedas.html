@@ -323,7 +323,7 @@ footer code { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: a
   </section>
 
   <footer>
-    <p>Simulación generada en el navegador con la misma lógica que <code>backend/src/scheduling/single-wheel.ts</code> (<code>assignSingleWheel</code>). No incluye la continuación del año anterior (simula un año sin cuadrante previo) ni los refuerzos que hace un AC para llegar a 135 h al mes: las horas de las tablas son sólo de guardia. Horario desde 2027: guardia de lunes a jueves 17h, viernes 18h, sábado 24h (festivo o no) y domingo o festivo entre semana 23h; refuerzo de lunes a viernes 7h y de sábado, domingo o festivo 12h, con dos refuerzos todos los sábados. Festivos de 2027 en Alicante (Comunidad Valenciana) y festivos especiales de sanidad. Grupos de ejemplo tomados del grupo de médicos de la aplicación.</p>
+    <p>Simulación generada en el navegador con la misma lógica que <code>backend/src/scheduling/single-wheel.ts</code> (<code>assignSingleWheel</code>). No incluye la continuación del año anterior (simula un año sin cuadrante previo) ni los refuerzos que hace un AC para llegar a 135 h al mes: las horas de las tablas son sólo de guardia. La simulación usa la configuración de horarios por defecto de los equipos (cada equipo puede cambiarla en la aplicación con «Horarios»): guardia de lunes a jueves 17h, viernes 18h, sábado no festivo 24h y domingo, festivo (también en sábado) o festivo especial 23h; refuerzo de lunes a viernes 7h y de sábado, domingo o festivo 12h, con un refuerzo al día salvo dos en festivo especial y en el segundo de dos festivos consecutivos. Festivos de 2027 en Alicante (Comunidad Valenciana) y festivos especiales de sanidad. Grupos de ejemplo tomados del grupo de médicos de la aplicación.</p>
   </footer>
 </div>
 
@@ -414,7 +414,7 @@ const HOLIDAYS_2027 = ['2027-01-01', '2027-01-06', '2027-03-26', '2027-03-29', '
 const SPECIAL = ['01-01', '01-06', '12-24', '12-25', '12-31'];
 const isSpecial = (iso) => SPECIAL.includes(iso.slice(5));
 
-// Refuerzos desde 2027: festivo especial, sábado (festivo o no) o segundo festivo
+// Refuerzos desde 2027 con la configuración por defecto: festivo especial o segundo festivo
 // consecutivo (domingo incluido) llevan 2; el resto, 1. La visualización sólo simula 2027.
 function buildDays(startIso, endIso, holidays, withRefuerzos) {
   const days = [];
@@ -426,7 +426,7 @@ function buildDays(startIso, endIso, holidays, withRefuerzos) {
     const hol = pub || weekday === 0;
     const prevHol = holidays.includes(prev) || isSpecial(prev) || p.getUTCDay() === 0;
     const special = isSpecial(iso);
-    days.push({ iso, prev, weekday, n: d.getUTCDate(), publicHoliday: pub, special, guardias: 1, refuerzos: withRefuerzos ? (special || weekday === 6 || (hol && prevHol) ? 2 : 1) : 0 });
+    days.push({ iso, prev, weekday, n: d.getUTCDate(), publicHoliday: pub, special, guardias: 1, refuerzos: withRefuerzos ? (special || (hol && prevHol) ? 2 : 1) : 0 });
   }
   return days;
 }
@@ -637,11 +637,11 @@ function play() {
   $('b-play').textContent = '⏸ Pausa';
   timer = setInterval(() => { if (idx >= total()) return stop(); go(idx + 1); }, 1500);
 }
-// Horas de guardia desde 2027: sábado siempre 24h (festivo o no); domingo o festivo
-// entre semana 23h; viernes laborable 18h; resto de laborables 17h.
+// Horas de guardia desde 2027 con la configuración por defecto: festivo (también en sábado)
+// o domingo 23h; sábado no festivo 24h; viernes laborable 18h; resto de laborables 17h.
 function guardiaHoursFor(day) {
-  if (day.weekday === 6) return 24;
   if (day.publicHoliday || day.weekday === 0) return 23;
+  if (day.weekday === 6) return 24;
   return day.weekday === 5 ? 18 : 17;
 }
 function tally(sim, pool) {

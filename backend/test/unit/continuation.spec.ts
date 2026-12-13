@@ -1,3 +1,4 @@
+import { DEFAULT_SHIFT_CONFIG } from '../../src/scheduling/shift-config';
 import {
   PreviousAssignment,
   PreviousYearRota,
@@ -15,7 +16,7 @@ const doctors = (...ids: string[]): DoctorInput[] => ids.map((id) => doctor(id))
 
 // Diciembre de 2025: 24 (mié) y 25 (jue) festivos especiales, 26 (vie) laborable, 27 sábado,
 // 28 domingo normal, 29 (lun) y 30 (mar) laborables, 31 (mié) festivo especial.
-const previousDays = classifyYear(2025, new Set());
+const previousDays = classifyYear(2025, new Set(), DEFAULT_SHIFT_CONFIG);
 
 const guardia = (date: string, doctorId: string): PreviousAssignment => ({
   date,

@@ -4,6 +4,7 @@ import { DataSource, Repository } from 'typeorm';
 
 import { RotaEntity } from '../rota/entities/rota.entity';
 import { deleteRotaWithChildren } from '../rota/rota-deletion';
+import { DAY_CATEGORIES, DAY_CATEGORY_LABELS, DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../scheduling/shift-config';
 import { TeamDoctorDto } from './dto/team-doctors.dto';
 import { TeamEntity } from './team.entity';
 
@@ -14,6 +15,7 @@ export interface TeamResponse {
   id: number;
   name: string;
   doctors: TeamEntity['doctors'];
+  shift_config: ShiftConfig;
 }
 
 @Injectable()
@@ -27,7 +29,7 @@ export class TeamsService implements OnApplicationBootstrap {
   /** Siempre hay al menos un equipo: si no hay ninguno, se crea el principal al arrancar. */
   async onApplicationBootstrap(): Promise<void> {
     if ((await this.teamRepository.count()) === 0) {
-      await this.teamRepository.save(this.teamRepository.create({ name: DEFAULT_TEAM_NAME, doctors: [] }));
+      await this.teamRepository.save(this.teamRepository.create({ name: DEFAULT_TEAM_NAME, doctors: [], shiftConfig: structuredClone(DEFAULT_SHIFT_CONFIG) }));
     }
   }
 
@@ -39,7 +41,7 @@ export class TeamsService implements OnApplicationBootstrap {
 
   async create(name: string): Promise<TeamResponse> {
     await this.assertNameAvailable(name);
-    const team = await this.teamRepository.save(this.teamRepository.create({ name, doctors: [] }));
+    const team = await this.teamRepository.save(this.teamRepository.create({ name, doctors: [], shiftConfig: structuredClone(DEFAULT_SHIFT_CONFIG) }));
     return this.toResponse(team);
   }
 
@@ -72,6 +74,31 @@ export class TeamsService implements OnApplicationBootstrap {
     team.doctors = doctors.map(({ id, name, department, rota_type }) => ({ id, name, department, rota_type }));
     await this.teamRepository.save(team);
     return this.toResponse(team);
+  }
+
+  /**
+   * Sustituye la configuración de horarios del equipo. Sólo se aplica a los cuadrantes de
+   * 2027 en adelante que se generen o editen después; los ya generados conservan sus horas.
+   */
+  async setShiftConfig(teamId: number, config: ShiftConfig): Promise<TeamResponse> {
+    const team = await this.findOrFail(teamId);
+    for (const category of DAY_CATEGORIES) {
+      const { refuerzo } = config[category];
+      // 'HH:00' compara bien como texto.
+      if (refuerzo.end <= refuerzo.start) {
+        throw new BadRequestException(
+          `El refuerzo de «${DAY_CATEGORY_LABELS[category]}» debe terminar después de empezar, el mismo día.`,
+        );
+      }
+    }
+    // El ValidationPipe global (whitelist) ya ha quitado cualquier clave ajena a la configuración.
+    team.shiftConfig = config;
+    await this.teamRepository.save(team);
+    return this.toResponse(team);
+  }
+
+  async shiftConfigOf(teamId: number): Promise<ShiftConfig> {
+    return (await this.findOrFail(teamId)).shiftConfig;
   }
 
   /** Borra el equipo con todos sus cuadrantes. Siempre tiene que quedar uno. */
@@ -113,6 +140,6 @@ export class TeamsService implements OnApplicationBootstrap {
   }
 
   private toResponse(team: TeamEntity): TeamResponse {
-    return { id: team.id, name: team.name, doctors: team.doctors ?? [] };
+    return { id: team.id, name: team.name, doctors: team.doctors ?? [], shift_config: team.shiftConfig };
   }
 }

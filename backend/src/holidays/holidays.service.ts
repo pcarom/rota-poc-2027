@@ -5,7 +5,8 @@ import { In, Repository } from 'typeorm';
 import { toIsoDate } from '../common/date.utils';
 import { isSanidadSpecialHoliday, sanidadSpecialHolidays } from '../common/sanidad-holidays';
 import { HolidayEntity } from '../rota/entities/holiday.entity';
-import { DayInfo } from '../scheduling/scheduling.types';
+import { DayInfo, DayType } from '../scheduling/scheduling.types';
+import { ShiftConfig } from '../scheduling/shift-config';
 import { guardiaShiftDetails } from '../scheduling/shifts';
 
 export interface HolidayApiItem {
@@ -92,44 +93,28 @@ function isHolidayForCity(holiday: HolidayApiItem, regionCode?: string): boolean
 }
 
 // Los festivos especiales de sanidad son festivo aunque no figuren en `holidays`.
-export function classifyDay(date: Date, holidays: Set<Date>): DayInfo {
+export function classifyDay(date: Date, holidays: Set<Date>, config: ShiftConfig): DayInfo {
   const weekday = date.getUTCDay();
   const specialHoliday = isSanidadSpecialHoliday(toIsoDate(date));
   const publicHoliday = specialHoliday || hasHolidayDate(holidays, date);
-  if (publicHoliday || weekday === 0) {
-    return {
-      date,
-      dayType: 'holiday',
-      publicHoliday,
-      specialHoliday,
-      ...guardiaShiftDetails(date, 'holiday'),
-    };
-  }
-
-  if (weekday === 6) {
-    return {
-      date,
-      dayType: 'saturday',
-      publicHoliday: false,
-      ...guardiaShiftDetails(date, 'saturday'),
-    };
-  }
+  const dayType: DayType = publicHoliday || weekday === 0 ? 'holiday' : weekday === 6 ? 'saturday' : 'weekday';
 
   return {
     date,
-    dayType: 'weekday',
-    publicHoliday: false,
-    ...guardiaShiftDetails(date, 'weekday'),
+    dayType,
+    publicHoliday,
+    ...(dayType === 'holiday' ? { specialHoliday } : {}),
+    ...guardiaShiftDetails({ date, dayType, publicHoliday, specialHoliday }, config),
   };
 }
 
-export function classifyYear(year: number, holidays: Set<Date>): DayInfo[] {
+export function classifyYear(year: number, holidays: Set<Date>, config: ShiftConfig): DayInfo[] {
   const days: DayInfo[] = [];
   const current = new Date(Date.UTC(year, 0, 1));
   const end = new Date(Date.UTC(year, 11, 31));
 
   while (current <= end) {
-    days.push(classifyDay(new Date(current), holidays));
+    days.push(classifyDay(new Date(current), holidays, config));
     current.setUTCDate(current.getUTCDate() + 1);
   }
 

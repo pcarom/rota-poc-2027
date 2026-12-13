@@ -80,7 +80,7 @@ npm run migration:revert
 
 El frontend espera:
 
-- `/api/v1/teams` para el desplegable de equipos, y `PUT /api/v1/teams/:id/doctors` para guardar la lista de médicos (lista inicial, alta manual o fichero subido). Todas las llamadas de cuadrantes llevan `team_id` del equipo activo
+- `/api/v1/teams` para el desplegable de equipos, `PUT /api/v1/teams/:id/doctors` para guardar la lista de médicos (lista inicial, alta manual o fichero subido) y `PUT /api/v1/teams/:id/shift-config` para los horarios del equipo (botón «Horarios» del selector). Todas las llamadas de cuadrantes llevan `team_id` del equipo activo
 - `/api/v1/config` para el banner de ciudad
 - `/api/v1/rota/:year` para precargar los calendarios AC y AP juntos
 - `/api/v1/rota/generate` para generar y persistir a la vez los cuadrantes AC y AP (`[AC, AP]`) con un único botón
