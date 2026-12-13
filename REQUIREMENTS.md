@@ -19,24 +19,26 @@ Un médico pertenece a un único grupo (AC o AP) y nunca participa en la rota de
 
 - **Cada día** debe haber, como mínimo, **1 AC de guardia** y **1 AP de guardia**, más el refuerzo del día (de AP, salvo el que cubre un AC).
 - **En festivos** (incluye domingos clasificados como festivos por la regulación) el refuerzo hace un turno de **12 h** (10:00 a 22:00); la guardia, igual para AC y AP, tiene su propio horario de festivo (ver sección 4).
-- **Cuando hay dos festivos consecutivos**, el **segundo** lleva **2 refuerzos** (12 h cada uno). El primer festivo de la serie y los festivos aislados llevan 1 refuerzo.
-- **Desde 2027**, **todos los sábados** llevan **2 refuerzos** de 12 h (también si el sábado es festivo). Nunca hay más de 2.
+- **Cuando hay dos festivos consecutivos**, el **segundo** lleva siempre **2 refuerzos** (12 h cada uno), en todos los periodos.
+- Los **festivos especiales de sanidad** (24, 25 y 31 dic, 1 y 6 ene) llevan **2 refuerzos**: siempre hasta el periodo 2026-2027 y, desde el 2027-2028, los que configure el equipo (2 por defecto).
+- **Desde el periodo 2027-2028** cada equipo configura **1 o 2 refuerzos** por categoría de día (lunes a jueves, viernes, sábado, domingo, festivo y festivo especial) con el botón «Horarios». Por defecto es 1, también los sábados, salvo 2 en festivo especial. Hasta el periodo 2026-2027 el resto de días lleva 1.
+- Nunca hay más de 2 refuerzos.
 
 ## 4. Duraciones de turno por rota y tipo de día
 
-Hasta 2026, la guardia ya era la misma para AC y AP; el refuerzo (lo haga un AP o, si le faltan horas en el mes, un AC) tiene su propio horario, que nunca coincide con el de la guardia del día:
+Hasta el periodo 2026-2027, la guardia ya era la misma para AC y AP; el refuerzo (lo haga un AP o, si le faltan horas en el mes, un AC) tiene su propio horario, que nunca coincide con el de la guardia del día:
 
 | Rol               | Laborable             | Sábado                | Festivo / Domingo     |
 |-------------------|-----------------------|-----------------------|-----------------------|
 | Guardia (AC y AP) | 17 h (15:00–08:00+1)  | 18 h (15:00–09:00+1)  | 23 h (09:00–08:00+1)  |
 | Refuerzo          | 7 h (15:00–22:00)     | 7 h (15:00–22:00)     | 12 h (10:00–22:00); × 2 en el segundo festivo consecutivo |
 
-Desde 2027 la guardia sigue siendo la misma para AC y AP, pero con horas distintas por tipo de día; los refuerzos (los haga un AP o un AC) mantienen su propio horario. Un sábado festivo mantiene el horario de sábado; un festivo de lunes a viernes tiene el de domingo.
+Desde el periodo 2027-2028 la guardia sigue siendo la misma para AC y AP, pero con horas distintas por categoría de día; los refuerzos (los haga un AP o un AC) mantienen su propio horario. Son los valores por defecto, que cada equipo puede cambiar con el botón «Horarios». Un festivo tiene el horario de festivo caiga en el día que caiga, también en sábado; los festivos especiales tienen su propia categoría, con los mismos horarios por defecto que el festivo.
 
-| Rol      | Lunes a jueves        | Viernes               | Sábado                                  | Domingo / Festivo     |
-|----------|-----------------------|-----------------------|-----------------------------------------|-----------------------|
-| Guardia  | 17 h (15:00–08:00+1)  | 18 h (15:00–09:00+1)  | 24 h (09:00–09:00+1)                    | 23 h (09:00–08:00+1)  |
-| Refuerzo | 7 h (15:00–22:00)     | 7 h (15:00–22:00)     | 12 h (10:00–22:00); siempre 2 refuerzos | 12 h (10:00–22:00); × 2 en el segundo festivo consecutivo |
+| Rol      | Lunes a jueves        | Viernes               | Sábado no festivo     | Domingo / Festivo     |
+|----------|-----------------------|-----------------------|-----------------------|-----------------------|
+| Guardia  | 17 h (15:00–08:00+1)  | 18 h (15:00–09:00+1)  | 24 h (09:00–09:00+1)  | 23 h (09:00–08:00+1)  |
+| Refuerzo | 7 h (15:00–22:00)     | 7 h (15:00–22:00)     | 12 h (10:00–22:00)    | 12 h (10:00–22:00); × 2 en el segundo festivo consecutivo |
 
 Sin migración de datos: un cuadrante generado antes de un cambio de horario conserva las horas con las que se generó hasta que se regenera.
 
@@ -48,7 +50,7 @@ Sin migración de datos: un cuadrante generado antes de un cambio de horario con
    - Si algún profesional incumple su límite (AC por debajo, AP por encima), el cuadrante se genera igualmente con un aviso y las estadísticas muestran la desviación de cada médico.
 2. **Día de descanso**: un médico de guardia el día D queda libre el D+1 dentro de la misma rota. Restricción suavizable en pools muy pequeños.
 3. **Grupos separados, generación conjunta**: un mismo médico no puede aparecer en ambas rotas. Los dos cuadrantes se generan juntos con una sola acción, porque los refuerzos que hace un AC se descuentan de los de AP.
-4. **Cobertura primary base = 1**: el algoritmo nunca asigna más de un AC primary por día ni más de un AP primary por día, salvo cuando el día lleva 2 refuerzos (festivos especiales de sanidad, segundo de dos festivos consecutivos y, desde 2027, todos los sábados; nunca más de 2, ver sección 3). Con pools AC que exceden la capacidad de cobertura anual, o pools AP demasiado pequeños para respetar el máximo de 425 h, el cuadrante se genera igualmente y se devuelve un aviso.
+4. **Cobertura primary base = 1**: el algoritmo nunca asigna más de un AC primary por día ni más de un AP primary por día, salvo cuando el día lleva 2 refuerzos (festivos especiales de sanidad, segundo de dos festivos consecutivos y, desde el periodo 2027-2028, las categorías de día que el equipo configure con 2; nunca más de 2, ver sección 3). Con pools AC que exceden la capacidad de cobertura del periodo, o pools AP demasiado pequeños para respetar el máximo de 425 h, el cuadrante se genera igualmente y se devuelve un aviso.
 
 ## 6. Equidad
 

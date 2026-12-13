@@ -1,11 +1,17 @@
-# CI de la aplicación: build y tests de backend y frontend en cada PR y en cada push a main.
-# Las versiones de Node son las de los Dockerfiles (backend 24, frontend 22).
-name: CI
+# CI del backend: tests y build sólo cuando cambia `backend/` o este workflow, en cada PR y en
+# cada push a main. La versión de Node es la del Dockerfile del backend (24).
+name: CI backend
 
 on:
   pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/ci-backend.yml'
   push:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/ci-backend.yml'
   workflow_dispatch:
 
 permissions:
@@ -13,7 +19,7 @@ permissions:
 
 # Un push nuevo a la misma PR cancela la ejecución anterior.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-backend-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,20 +40,3 @@ jobs:
       # Unitarios y e2e contra sql.js con fetch simulado: no necesita MySQL ni red.
       - run: npm test
       - run: npm run build
-
-  frontend:
-    name: Frontend (tests y build)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npx ng test --watch=false
-      - run: npx ng build
