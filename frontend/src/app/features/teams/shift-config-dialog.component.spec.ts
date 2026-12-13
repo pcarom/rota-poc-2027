@@ -55,7 +55,7 @@ describe('ShiftConfigDialogComponent', () => {
       'Festivo especial',
     ]);
     expect(element.textContent).toContain(
-      'Se aplica a los cuadrantes de 2027 en adelante al generarlos. Los cuadrantes ya generados no cambian hasta que se regeneran.',
+      'Se aplica a los cuadrantes del periodo 2027-2028 en adelante al generarlos. Los cuadrantes ya generados no cambian hasta que se regeneran.',
     );
   });
 

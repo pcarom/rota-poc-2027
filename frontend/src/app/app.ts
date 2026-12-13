@@ -16,8 +16,9 @@ import { DoctorPoolService } from './core/services/doctor-pool.service';
 import { NotificationService } from './core/services/notification.service';
 import { TeamsService } from './core/services/teams.service';
 import { extractErrorMessage } from './core/http-error';
+import { periodLabel, periodOf, todayIso } from './core/utils/period';
 import { Doctor, RotaType, VacationRange } from './core/models/doctor.model';
-import { daysBetween, mergeUploadedVacations, vacationDaysInYear } from './core/utils/vacations';
+import { daysBetween, mergeUploadedVacations, vacationDaysInPeriod } from './core/utils/vacations';
 import { DayAssignment, GeneratedStrategy, DoctorStats, DoctorRef, MergedDayAssignment, ReplaceRequest, RotaResponse, isAcCover, isOwnGuardia } from './core/models/rota.model';
 import { ReplacementEvent } from './features/calendar/day-cell.component';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -79,7 +80,7 @@ export class App implements OnInit {
   protected readonly vacationsError = signal<string | null>(null);
   protected readonly vacationsSaving = signal(false);
 
-  /** Turnos del profesional en los cuadrantes del año mostrado: fecha ISO → «guardia AC», «refuerzo»… */
+  /** Turnos del profesional en los cuadrantes del periodo mostrado: fecha ISO → «guardia AC», «refuerzo»… */
   protected readonly vacationsAssignedDates = computed(() => {
     const id = this.vacationsDoctorId();
     return id === null ? new Map<string, string>() : this.assignedDatesOf(id);
@@ -99,12 +100,12 @@ export class App implements OnInit {
     return ids;
   });
 
-  /** Profesionales de vacaciones cada día del año mostrado; se muestran aunque haya filtro por profesional */
+  /** Profesionales de vacaciones cada día del periodo mostrado; se muestran aunque haya filtro por profesional */
   protected readonly absentByDate = computed(() => {
     const year = this.selectedYear();
     const byDate = new Map<string, Doctor[]>();
     for (const doctor of this.doctorPoolService.doctors()) {
-      for (const date of vacationDaysInYear(doctor.vacations ?? [], year)) {
+      for (const date of vacationDaysInPeriod(doctor.vacations ?? [], year)) {
         const absent = byDate.get(date);
         if (absent) absent.push(doctor);
         else byDate.set(date, [doctor]);
@@ -121,7 +122,9 @@ export class App implements OnInit {
   protected readonly vacationsDaySaving = signal(false);
 
   protected readonly city = signal('');
-  protected readonly selectedYear = signal(new Date().getFullYear());
+  /** Año en que empieza el periodo mostrado (febrero de Y a enero de Y+1): el `year` de la API. */
+  protected readonly selectedYear = signal(periodOf(todayIso()));
+  protected readonly selectedPeriodLabel = computed(() => periodLabel(this.selectedYear()));
   protected readonly activePoolTab = signal<RotaType>('AC');
   protected readonly showStats = signal(false);
   protected readonly showConfirmDialog = signal(false);
@@ -243,11 +246,11 @@ export class App implements OnInit {
   );
 
   protected readonly confirmMessage = computed(() =>
-    `Los cuadrantes AC y AP actuales de ${this.selectedYear()} del equipo «${this.teamName()}» se sustituirán por unos nuevos. Esta acción no se puede deshacer. ¿Desea continuar?`
+    `Los cuadrantes AC y AP actuales del periodo ${this.selectedPeriodLabel()} del equipo «${this.teamName()}» se sustituirán por unos nuevos. Esta acción no se puede deshacer. ¿Desea continuar?`
   );
 
   protected readonly resetMessage = computed(() =>
-    `Se borrarán los cuadrantes AC y AP de ${this.selectedYear()} del equipo «${this.teamName()}», con todas sus guardias, refuerzos y cambios manuales. Los festivos se conservan. Esta acción no se puede deshacer. ¿Desea continuar?`
+    `Se borrarán los cuadrantes AC y AP del periodo ${this.selectedPeriodLabel()} del equipo «${this.teamName()}», con todas sus guardias, refuerzos y cambios manuales. Los festivos se conservan. Esta acción no se puede deshacer. ¿Desea continuar?`
   );
 
   ngOnInit(): void {
@@ -281,7 +284,7 @@ export class App implements OnInit {
     });
   }
 
-  /** Cambia al equipo indicado: carga su lista de médicos y sus cuadrantes del año. */
+  /** Cambia al equipo indicado: carga su lista de médicos y sus cuadrantes del periodo. */
   onTeamSelected(teamId: number): void {
     this.teamsService.select(teamId);
     const team = this.teamsService.selectedTeam();
@@ -333,7 +336,7 @@ export class App implements OnInit {
     this.exporting.set(true);
     this.rotaService.exportRotas(teamId, year).subscribe({
       next: (blob) => {
-        this.downloadBlob(blob, `cuadrante-guardias-${fileTeam ? fileTeam + '-' : ''}${year}.xlsx`);
+        this.downloadBlob(blob, `cuadrante-guardias-${fileTeam ? fileTeam + '-' : ''}${periodLabel(year)}.xlsx`);
         this.exporting.set(false);
       },
       error: async (err: HttpErrorResponse) => {
@@ -383,7 +386,8 @@ export class App implements OnInit {
 
   onContextMenuAction(event: { action: 'mark' | 'unmark' | 'vacations'; date: string }): void {
     const date = event.date;
-    const year = this.selectedYear();
+    // La API de festivos va por año natural: enero de Y+1 se marca en /holidays/Y+1.
+    const year = Number(date.slice(0, 4));
     this.contextMenuOpen.set(false);
 
     if (event.action === 'vacations') {
@@ -460,16 +464,16 @@ export class App implements OnInit {
     this.vacationsDoctorId.set(null);
   }
 
-  onVacationsSaved(rangesInYear: VacationRange[]): void {
+  onVacationsSaved(rangesInPeriod: VacationRange[]): void {
     const doctor = this.vacationsDoctor();
     if (!doctor) return;
     this.vacationsError.set(null);
     this.vacationsSaving.set(true);
-    this.doctorPoolService.setVacations(doctor.id, rangesInYear, this.selectedYear()).subscribe({
+    this.doctorPoolService.setVacations(doctor.id, rangesInPeriod, this.selectedYear()).subscribe({
       next: () => {
         this.vacationsSaving.set(false);
         this.vacationsDoctorId.set(null);
-        const days = vacationDaysInYear(rangesInYear, this.selectedYear());
+        const days = vacationDaysInPeriod(rangesInPeriod, this.selectedYear());
         const conflicts = this.countAssignedOn(doctor.id, days);
         if (conflicts === 0) {
           this.notificationService.show(`Vacaciones de ${doctor.name} guardadas.`, 'success');
@@ -526,7 +530,7 @@ export class App implements OnInit {
       next: () => {
         this.clearRotas();
         this.loading.set(false);
-        this.notificationService.show(`Cuadrantes AC y AP de ${year} del equipo «${this.teamName()}» borrados`, 'success');
+        this.notificationService.show(`Cuadrantes AC y AP del periodo ${periodLabel(year)} del equipo «${this.teamName()}» borrados`, 'success');
       },
       error: (err) => {
         console.error('Failed to delete rotas', err);
@@ -679,7 +683,7 @@ export class App implements OnInit {
     const teamId = this.teamId();
     if (teamId === null) return;
     this.loading.set(true);
-    // Si entretanto se cambia de equipo o de año, la respuesta ya no vale.
+    // Si entretanto se cambia de equipo o de periodo, la respuesta ya no vale.
     const isCurrent = () => this.teamId() === teamId && this.selectedYear() === year;
     this.rotaService.getRotas(teamId, year).subscribe({
       next: (rotas) => {
@@ -783,7 +787,7 @@ export class App implements OnInit {
           );
         } else {
           this.notificationService.show(
-            `Cuadrantes AC y AP generados correctamente para ${year} (equipo «${this.teamName()}»)`,
+            `Cuadrantes AC y AP generados correctamente para el periodo ${periodLabel(year)} (equipo «${this.teamName()}»)`,
             'success'
           );
         }

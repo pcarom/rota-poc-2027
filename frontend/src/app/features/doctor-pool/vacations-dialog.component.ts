@@ -1,6 +1,7 @@
 import { AfterViewInit, Component, ElementRef, HostListener, OnInit, ViewChild, computed, input, output, signal } from '@angular/core';
 import { Doctor, VacationRange } from '../../core/models/doctor.model';
-import { daysBetween, daysToRanges, formatRange, formatShortDate, vacationDaysInYear } from '../../core/utils/vacations';
+import { MONTHS_IN_PERIOD, PERIOD_START_MONTH, periodLabel } from '../../core/utils/period';
+import { daysBetween, daysToRanges, formatRange, formatShortDate, vacationDaysInPeriod } from '../../core/utils/vacations';
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -25,8 +26,12 @@ interface MonthGrid {
 const iso = (year: number, month: number, day: number): string =>
   `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
-function buildYear(year: number): MonthGrid[] {
-  return MONTH_NAMES.map((name, index) => {
+/** Los 12 meses del periodo: de febrero de `periodYear` a enero de `periodYear + 1`. */
+function buildPeriod(periodYear: number): MonthGrid[] {
+  return Array.from({ length: MONTHS_IN_PERIOD }, (_, offset) => {
+    const index = (PERIOD_START_MONTH - 1 + offset) % MONTHS_IN_PERIOD;
+    const year = periodYear + Math.floor((PERIOD_START_MONTH - 1 + offset) / MONTHS_IN_PERIOD);
+    const name = MONTH_NAMES[index];
     const month = index + 1;
     const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const firstWeekday = (new Date(Date.UTC(year, index, 1)).getUTCDay() + 6) % 7;
@@ -51,7 +56,7 @@ function between(a: string, b: string): Iterable<string> {
   return a <= b ? daysBetween(a, b) : daysBetween(b, a);
 }
 
-/** Ficha de vacaciones de un profesional: edita los días del año mostrado en el calendario. */
+/** Ficha de vacaciones de un profesional: edita los días del periodo mostrado en el calendario (de febrero a enero). */
 @Component({
   selector: 'app-vacations-dialog',
   standalone: true,
@@ -98,7 +103,7 @@ function between(a: string, b: string): Iterable<string> {
           <aside class="side">
             <h4 class="side-title">Periodos</h4>
             @if (periods().length === 0) {
-              <p class="periods-empty">Sin vacaciones en {{ year() }}.</p>
+              <p class="periods-empty">Sin vacaciones en el periodo {{ periodText() }}.</p>
             } @else {
               <ul class="period-list">
                 @for (period of periods(); track period.start) {
@@ -399,9 +404,9 @@ function between(a: string, b: string): Iterable<string> {
 })
 export class VacationsDialogComponent implements OnInit, AfterViewInit {
   readonly doctor = input.required<Doctor>();
-  /** Año que muestra el calendario: el único cuyos días se editan */
+  /** Periodo que muestra el calendario (año en que empieza): el único cuyos días se editan */
   readonly year = input.required<number>();
-  /** Vacaciones actuales del profesional (pueden incluir otros años, que no se tocan aquí) */
+  /** Vacaciones actuales del profesional (pueden incluir días de otros periodos, que no se tocan aquí) */
   readonly vacations = input.required<VacationRange[]>();
   /** Fecha ISO de cada turno ya asignado al profesional → etiqueta («guardia AC», «refuerzo»…) */
   readonly assignedDates = input<ReadonlyMap<string, string>>(new Map());
@@ -409,7 +414,7 @@ export class VacationsDialogComponent implements OnInit, AfterViewInit {
   readonly error = input<string | null>(null);
   readonly saving = input<boolean>(false);
 
-  /** Periodos de vacaciones del año mostrado */
+  /** Periodos de vacaciones del periodo mostrado */
   readonly saved = output<VacationRange[]>();
   readonly cancelled = output<void>();
 
@@ -417,7 +422,8 @@ export class VacationsDialogComponent implements OnInit, AfterViewInit {
 
   protected readonly weekdays = WEEKDAYS;
   protected readonly formatRange = formatRange;
-  protected readonly grid = computed(() => buildYear(this.year()));
+  protected readonly periodText = computed(() => periodLabel(this.year()));
+  protected readonly grid = computed(() => buildPeriod(this.year()));
 
   /** Copia editable: lo recibido no se toca hasta que el padre confirma el guardado. */
   protected readonly draft = signal<ReadonlySet<string>>(new Set());
@@ -438,7 +444,7 @@ export class VacationsDialogComponent implements OnInit, AfterViewInit {
   });
 
   ngOnInit(): void {
-    this.draft.set(vacationDaysInYear(this.vacations(), this.year()));
+    this.draft.set(vacationDaysInPeriod(this.vacations(), this.year()));
   }
 
   ngAfterViewInit(): void {

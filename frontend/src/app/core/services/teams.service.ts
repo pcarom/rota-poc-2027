@@ -38,7 +38,7 @@ export class TeamsService {
       .pipe(tap((team) => this.replace(team)));
   }
 
-  /** Sustituye los horarios y la dotación de refuerzos del equipo (se aplican a los cuadrantes de 2027 en adelante). */
+  /** Sustituye los horarios y la dotación de refuerzos del equipo (se aplican a los cuadrantes del periodo 2027-2028 en adelante). */
   updateShiftConfig(teamId: number, config: ShiftConfig): Observable<Team> {
     return this.http
       .put<Team>(`/api/v1/teams/${teamId}/shift-config`, config)

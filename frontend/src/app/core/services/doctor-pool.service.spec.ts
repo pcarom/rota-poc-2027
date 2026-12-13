@@ -148,12 +148,12 @@ describe('DoctorPoolService', () => {
   });
   describe('vacaciones', () => {
     const withVacations = (): Doctor[] => [
-      { ...mockDoctors[0], vacations: [{ start: '2025-12-29', end: '2026-01-02' }, { start: '2027-02-01', end: '2027-02-03' }] },
+      { ...mockDoctors[0], vacations: [{ start: '2026-01-29', end: '2026-02-02' }, { start: '2027-02-01', end: '2027-02-03' }] },
       mockDoctors[1],
       mockDoctors[2],
     ];
 
-    it('setVacations guarda la lista en su orden y conserva los periodos de otros años', () => {
+    it('setVacations guarda la lista en su orden y conserva los días fuera del periodo', () => {
       service.loadTeam(team(withVacations()));
 
       service.setVacations('doc-001', [{ start: '2026-08-03', end: '2026-08-05' }], 2026).subscribe();
@@ -162,7 +162,7 @@ describe('DoctorPoolService', () => {
       const sent: Doctor[] = req.request.body.doctors;
       expect(sent.map((d) => d.id)).toEqual(['doc-001', 'doc-002', 'doc-011']);
       expect(sent[0].vacations).toEqual([
-        { start: '2025-12-29', end: '2025-12-31' },
+        { start: '2026-01-29', end: '2026-01-31' },
         { start: '2026-08-03', end: '2026-08-05' },
         { start: '2027-02-01', end: '2027-02-03' },
       ]);
@@ -174,13 +174,13 @@ describe('DoctorPoolService', () => {
       expect(service.acDoctors().map((d) => d.id)).toEqual(['doc-001', 'doc-002']);
     });
 
-    it('setVacations con una lista vacía quita las vacaciones del año', () => {
+    it('setVacations con una lista vacía quita las vacaciones del periodo', () => {
       service.loadTeam(team(withVacations()));
 
       service.setVacations('doc-001', [], 2026).subscribe();
       const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
       expect(req.request.body.doctors[0].vacations).toEqual([
-        { start: '2025-12-29', end: '2025-12-31' },
+        { start: '2026-01-29', end: '2026-01-31' },
         { start: '2027-02-01', end: '2027-02-03' },
       ]);
       req.flush(team(req.request.body.doctors));

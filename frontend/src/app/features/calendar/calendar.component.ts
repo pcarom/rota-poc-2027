@@ -1,8 +1,14 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, effect, input, linkedSignal, output, signal } from '@angular/core';
 import { DayCellComponent, ReplacementEvent } from './day-cell.component';
 import { MonthViewComponent } from './month-view.component';
 import { MergedDayAssignment } from '../../core/models/rota.model';
 import { Doctor } from '../../core/models/doctor.model';
+import { MONTHS_IN_PERIOD, PERIOD_START_MONTH, isInPeriod, periodLabel, todayIso } from '../../core/utils/period';
+
+/** Periodos que ofrece el selector: de 2020-2021 a 2100-2101. */
+const FIRST_PERIOD = 2020;
+const LAST_PERIOD = 2100;
+
 
 @Component({
   selector: 'app-calendar',
@@ -13,13 +19,13 @@ import { Doctor } from '../../core/models/doctor.model';
       <div class="calendar-header">
         <div class="nav-group">
           @if (viewMode() === 'month') {
-            <button class="nav-btn" (click)="prevMonth()" [disabled]="currentMonth() === 1" title="Mes anterior">&lsaquo;</button>
+            <button class="nav-btn" (click)="prevMonth()" [disabled]="monthIndex() === 0" title="Mes anterior">&lsaquo;</button>
           } @else {
             <button class="back-btn" (click)="showMonthView()" title="Volver a la vista mensual">Vista mensual</button>
           }
-          <span class="month-label" [class.disabled]="!hasData()" (click)="hasData() && goToCurrentMonth()" [title]="hasData() ? 'Ir al mes actual' : ''">{{ currentMonthName() }} {{ year() }}</span>
+          <span class="month-label" [class.disabled]="!hasData()" (click)="hasData() && goToCurrentMonth()" [title]="hasData() ? 'Ir al mes actual' : ''">{{ currentMonthName() }} {{ currentMonthYear() }}</span>
           @if (viewMode() === 'month') {
-            <button class="nav-btn" (click)="nextMonth()" [disabled]="currentMonth() === 12" title="Mes siguiente">&rsaquo;</button>
+            <button class="nav-btn" (click)="nextMonth()" [disabled]="monthIndex() === LAST_MONTH_INDEX" title="Mes siguiente">&rsaquo;</button>
           } @else {
             <span class="day-view-label">{{ selectedDateLabel() }}</span>
           }
@@ -31,28 +37,25 @@ import { Doctor } from '../../core/models/doctor.model';
           </div>
         }
         <div class="year-group">
-          <label class="year-label">Año:</label>
-          <input
-            type="number"
-            class="year-input"
-            [value]="year()"
-            (change)="onYearChange($event)"
-            min="2020"
-            max="2100"
-          />
+          <label class="year-label" for="period-select">Periodo:</label>
+          <select id="period-select" class="year-input" [value]="year()" (change)="onYearChange($event)">
+            @for (option of periodOptions; track option.year) {
+              <option [value]="option.year" [selected]="option.year === year()">{{ option.label }}</option>
+            }
+          </select>
         </div>
       </div>
       <div class="calendar-body">
         @if (!hasData() && viewMode() === 'month') {
           <div class="no-rota-warning">
             <span class="warning-icon">&#9888;</span>
-            <span class="warning-text">No hay ningún cuadrante generado para {{ year() }}. Añada profesionales al grupo y pulse el botón de generar.</span>
+            <span class="warning-text">No hay ningún cuadrante generado para el periodo {{ periodText() }}. Añada profesionales al grupo y pulse el botón de generar.</span>
           </div>
         }
         @if (viewMode() === 'month') {
           <app-month-view
             [month]="currentMonth()"
-            [year]="year()"
+            [year]="currentMonthYear()"
             [assignments]="currentAssignments()"
             [manualHolidayDates]="manualHolidayDates()"
             [allHolidayDates]="allHolidayDates()"
@@ -239,7 +242,7 @@ import { Doctor } from '../../core/models/doctor.model';
     }
 
     .year-input {
-      width: 72px;
+      width: 100px;
       padding: 0.3rem 0.5rem;
       font-size: 0.85rem;
       border: 1px solid #ccc;
@@ -371,9 +374,36 @@ export class CalendarComponent {
   readonly dayContextMenu = output<{ date: string; dayType: string; x: number; y: number }>();
 
   readonly filteredDoctor = signal<{ doctor_id: string; doctor_name: string } | null>(null);
-  readonly currentMonth = signal(new Date().getMonth() + 1);
+  protected readonly LAST_MONTH_INDEX = MONTHS_IN_PERIOD - 1;
+  protected readonly periodOptions = Array.from({ length: LAST_PERIOD - FIRST_PERIOD + 1 }, (_, i) => {
+    const year = FIRST_PERIOD + i;
+    return { year, label: periodLabel(year) };
+  });
+
+  /**
+   * Mes mostrado, como índice 0..11 del periodo (0 = febrero de Y, 11 = enero de Y+1). Empieza en el mes
+   * actual si cae dentro del periodo y, si no, en febrero; al cambiar de periodo vuelve a calcularse.
+   */
+  readonly monthIndex = linkedSignal(() => CalendarComponent.initialMonthIndex(this.year()));
+
+  /** Mes natural (1-12) del mes mostrado: es la clave de `monthly_hours` y lo que recibe la vista mensual. */
+  readonly currentMonth = computed(() => ((PERIOD_START_MONTH - 1 + this.monthIndex()) % MONTHS_IN_PERIOD) + 1);
+  /** Año natural del mes mostrado: Y de febrero a diciembre, Y+1 en enero. */
+  readonly currentMonthYear = computed(() => this.year() + (this.currentMonth() < PERIOD_START_MONTH ? 1 : 0));
+  protected readonly periodText = computed(() => periodLabel(this.year()));
   readonly viewMode = signal<'month' | 'day'>('month');
   readonly selectedDate = signal('');
+
+  constructor() {
+    // El mes mostrado también cambia solo al cambiar de periodo: el panel de estadísticas debe enterarse.
+    effect(() => this.monthChange.emit(this.currentMonth()));
+  }
+
+  private static initialMonthIndex(periodYear: number): number {
+    const today = todayIso();
+    if (!isInPeriod(today, periodYear)) return 0;
+    return (Number(today.slice(5, 7)) - PERIOD_START_MONTH + MONTHS_IN_PERIOD) % MONTHS_IN_PERIOD;
+  }
 
   private static readonly MONTH_NAMES = [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -449,15 +479,13 @@ export class CalendarComponent {
   });
 
   prevMonth(): void {
-    this.currentMonth.update((month) => Math.max(1, month - 1));
+    this.monthIndex.update((index) => Math.max(0, index - 1));
     this.viewMode.set('month');
-    this.monthChange.emit(this.currentMonth());
   }
 
   nextMonth(): void {
-    this.currentMonth.update((month) => Math.min(12, month + 1));
+    this.monthIndex.update((index) => Math.min(this.LAST_MONTH_INDEX, index + 1));
     this.viewMode.set('month');
-    this.monthChange.emit(this.currentMonth());
   }
 
   onDoctorClicked(doctor: { doctor_id: string; doctor_name: string }): void {
@@ -472,9 +500,8 @@ export class CalendarComponent {
   }
 
   goToCurrentMonth(): void {
-    this.currentMonth.set(new Date().getMonth() + 1);
+    this.monthIndex.set(CalendarComponent.initialMonthIndex(this.year()));
     this.viewMode.set('month');
-    this.monthChange.emit(this.currentMonth());
   }
 
   showDayView(date: string): void {
@@ -498,7 +525,7 @@ export class CalendarComponent {
   onYearChange(event: Event): void {
     const input = event.target as HTMLInputElement;
     const value = parseInt(input.value, 10);
-    if (!isNaN(value) && value >= 2020 && value <= 2100) {
+    if (!isNaN(value) && value >= FIRST_PERIOD && value <= LAST_PERIOD) {
       this.viewMode.set('month');
       this.yearChange.emit(value);
     }
