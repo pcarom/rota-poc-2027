@@ -86,14 +86,14 @@ Variables de entorno (backend). Sin Docker, `cp backend/.env.example backend/.en
 
 ## Integración Continua
 
-Dos workflows de GitHub Actions en `.github/workflows/`:
+Tres workflows de GitHub Actions en `.github/workflows/`:
 
-- **`ci.yml`** — en cada PR, en cada push a `main` y a mano. Dos jobs en paralelo:
-  - Backend (Node 24, como su Dockerfile): `npm ci`, `npm test`, `npm run build`. Los e2e van contra `sql.js` con `fetch` simulado, así que no necesita MySQL ni red.
-  - Frontend (Node 22, como su Dockerfile): `npm ci`, `npx ng test --watch=false`, `npx ng build`.
+- **`ci-backend.yml`** – en cada PR y en cada push a `main` que toquen `backend/**` o el propio workflow, y a mano. Backend (Node 24, como su Dockerfile): `npm ci`, `npm test`, `npm run build`. Los e2e van contra `sql.js` con `fetch` simulado, así que no necesita MySQL ni red.
+- **`ci-frontend.yml`** – igual, con `frontend/**` o el propio workflow. Frontend (Node 22, como su Dockerfile): `npm ci`, `npx ng test --watch=false`, `npx ng build`.
+- Una PR que sólo toca documentación (`docs/`, `*.md`, visualizaciones) no lanza ninguna de las dos. Si algún día se exigen estos checks en la protección de `main`, hay que cambiar los filtros `paths` por un filtro por job (un workflow filtrado por `paths` que no se lanza deja el check requerido pendiente para siempre).
 - **`pages.yml`** — publica sólo `docs/visualizations/` en GitHub Pages en cada push a `main` que la toque (copia todos los `*.html`: la raíz del sitio abre `ruedas.html` y `dotacion.html` cuelga de ella; requiere Settings → Pages → Source: «GitHub Actions»). El sitio es público aunque el repositorio sea privado.
 
-Una PR no se mezcla con la CI en rojo. La CI **no** sustituye a la verificación visual: no levanta el stack ni abre el navegador. Si cambian las versiones de Node de los Dockerfiles, actualizar también `ci.yml`.
+Una PR no se mezcla con la CI en rojo. La CI **no** sustituye a la verificación visual: no levanta el stack ni abre el navegador. Si cambian las versiones de Node de los Dockerfiles, actualizar también `ci-backend.yml` o `ci-frontend.yml`.
 
 ## Pull Requests
 
