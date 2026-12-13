@@ -681,6 +681,71 @@ describe('App', () => {
     });
   });
 
+  describe('reordenar profesionales en la lista', () => {
+    function setup() {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushInitRequests();
+      fixture.detectChanges();
+      return { app: fixture.componentInstance, notifications: TestBed.inject(NotificationService) };
+    }
+
+    it('guarda el nuevo orden en la lista del equipo', () => {
+      const { app } = setup();
+      const acIds = mockDoctors.filter((d) => d.rota_type === 'AC').map((d) => d.id);
+
+      app.onDoctorMoved({ previousIndex: 0, currentIndex: 1 });
+
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      expect(req.request.method).toBe('PUT');
+      const saved = req.request.body.doctors.filter((d: Doctor) => d.rota_type === 'AC').map((d: Doctor) => d.id);
+      expect(saved.slice(0, 2)).toEqual([acIds[1], acIds[0]]);
+      req.flush({ id: 1, name: 'Equipo principal', doctors: req.request.body.doctors, shift_config: defaultShiftConfig() });
+    });
+
+    it('un cuadrante cargado cuyo doctor_order difiere del orden del equipo no reordena la lista', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushInitRequests({ rotas: [{ ...mockAcRotaResponse, doctor_order: ['doc-002', 'doc-001'] }] });
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance['activePoolDoctors']().map((d) => d.id)).toEqual(['doc-001', 'doc-002']);
+    });
+
+    it('tras reordenar, una respuesta de sustitución con otro doctor_order no cambia el orden de la lista', () => {
+      const { app } = setup();
+      app.onDoctorMoved({ previousIndex: 0, currentIndex: 1 });
+      const save = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      save.flush({ id: 1, name: 'Equipo principal', doctors: save.request.body.doctors, shift_config: defaultShiftConfig() });
+      expect(app['activePoolDoctors']().map((d) => d.id)).toEqual(['doc-002', 'doc-001']);
+
+      app.onDoctorDropped({
+        date: '2026-01-01',
+        newDoctor: mockDoctors[1],
+        acDoctors: [{ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', role: 'guardia' }],
+        apDoctors: [],
+      });
+      app.onReplaceDoctorSelected({ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', rota_type: 'AC' });
+      httpTesting
+        .expectOne('/api/v1/rota/2026/AC/replace?team_id=1')
+        .flush({ ...mockAcRotaResponse, doctor_order: ['doc-001', 'doc-002'] });
+
+      expect(app['activePoolDoctors']().map((d) => d.id)).toEqual(['doc-002', 'doc-001']);
+    });
+
+    it('si falla avisa y recarga la lista guardada del equipo', () => {
+      const { app, notifications } = setup();
+      const firstId = mockDoctors.filter((d) => d.rota_type === 'AC')[0].id;
+
+      app.onDoctorMoved({ previousIndex: 0, currentIndex: 1 });
+      httpTesting.expectOne('/api/v1/teams/1/doctors').flush({ message: 'x' }, { status: 500, statusText: 'Error' });
+
+      expect(notifications.notifications().at(-1)?.type).toBe('error');
+      expect(notifications.notifications().at(-1)?.message).toMatch(/^No se ha podido guardar el orden de los profesionales/);
+      expect(app['activePoolDoctors']()[0].id).toBe(firstId);
+    });
+  });
+
   describe('soltar un profesional sobre un día', () => {
     type Ref = { doctor_id: string; doctor_name: string; role?: 'guardia' | 'refuerzo' };
     const drop = (acDoctors: Ref[], newDoctor = mockDoctors[1], apDoctors: Ref[] = []) => ({
@@ -784,6 +849,44 @@ describe('App', () => {
 
       httpTesting.expectOne('/api/v1/rota/2026?team_id=1').flush([mockAcRotaResponse, mockApRotaResponse]);
       expect(app['hasApRota']()).toBe(true);
+    });
+
+    it('en la pestaña AP ofrece sustituir a quien cubre la guardia AC y manda el PATCH sin old_rota_type', () => {
+      const { fixture, app } = setup();
+      app.onPoolTabChange('AP');
+      const cover: Ref = { doctor_id: 'doc-011', doctor_name: 'Dr. Navarro', role: 'guardia_ac' as never };
+
+      const newAp = { id: 'doc-013', name: 'Dr. Ruiz', department: 'X', rota_type: 'AP' as const };
+      app.onDoctorDropped(drop([garcia], newAp, [cover, apRefuerzo]));
+      fixture.detectChanges();
+
+      expect(optionTexts(fixture)).toContain('Sustituir a Dr. Navarro en la guardia AC');
+      (fixture.nativeElement.querySelector('[data-testid="replace-ac-cover-option"]') as HTMLElement).click();
+
+      const req = httpTesting.expectOne('/api/v1/rota/2026/AP/replace?team_id=1');
+      expect(req.request.body).toEqual({
+        date: '2026-01-01',
+        old_doctor_id: 'doc-011',
+        new_doctor_id: 'doc-013',
+      });
+      req.flush(mockApRotaResponse);
+    });
+
+    it('en la pestaña AC, un día cubierto por AP abre el diálogo sin opción de guardia y permite añadir al refuerzo', () => {
+      const { fixture, app } = setup();
+      const cover: Ref = { doctor_id: 'doc-011', doctor_name: 'Dr. Navarro', role: 'guardia_ac' as never };
+
+      app.onDoctorDropped(drop([], mockDoctors[1], [cover, apRefuerzo]));
+      fixture.detectChanges();
+
+      expect(app['pendingReplacement']()).not.toBeNull();
+      expect(optionTexts(fixture)).toEqual(['Sustituir a Dr. Torres en el refuerzo', 'Añadir al refuerzo']);
+      app.onAddDoctorToDay();
+
+      const req = httpTesting.expectOne((r) => r.url.endsWith('/AC/add'));
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ date: '2026-01-01', doctor_id: 'doc-002' });
+      req.flush(mockAcRotaResponse);
     });
 
     it('si el profesional ya tiene guardia o refuerzo ese día avisa y no abre el diálogo', () => {

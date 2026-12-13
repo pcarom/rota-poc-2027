@@ -6,7 +6,7 @@ import {
   GeneratedStrategy,
   RETIRED_STRATEGY_LABELS,
 } from '../../core/models/rota.model';
-import { CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { parseDoctorFile } from '../../core/parsers/doctor-file.parser';
 
 /** Lista de médicos leída de un fichero subido, pendiente de confirmar */
@@ -39,7 +39,7 @@ export interface DoctorsFile {
         >AP</button>
       </div>
 
-      <div class="doctor-list" cdkDropList>
+      <div class="doctor-list" cdkDropList (cdkDropListDropped)="onListDropped($event)">
         @for (doctor of doctors(); track doctor.id) {
           <app-doctor-card
             [doctor]="doctor"
@@ -289,6 +289,8 @@ export class DoctorPoolComponent {
   readonly addDoctorClick = output<void>();
   readonly doctorAdded = output<Doctor>();
   readonly poolTabChange = output<RotaType>();
+  /** Un profesional se ha reordenado dentro de la lista de la pestaña activa */
+  readonly doctorMoved = output<{ previousIndex: number; currentIndex: number }>();
   /** Fichero de médicos leído y validado */
   readonly doctorsFileLoaded = output<DoctorsFile>();
   /** Fichero de médicos que no se ha podido leer, con el motivo */
@@ -304,6 +306,11 @@ export class DoctorPoolComponent {
 
   onTabClick(tab: RotaType): void {
     this.poolTabChange.emit(tab);
+  }
+
+  onListDropped(event: CdkDragDrop<unknown>): void {
+    if (event.previousContainer !== event.container || event.previousIndex === event.currentIndex) return;
+    this.doctorMoved.emit({ previousIndex: event.previousIndex, currentIndex: event.currentIndex });
   }
 
   onAddDoctorClick(): void {

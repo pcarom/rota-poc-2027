@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { CdkDropList, CdkDragDrop } from '@angular/cdk/drag-drop';
-import { MergedDayAssignment, DoctorRef, isOwnGuardia } from '../../core/models/rota.model';
+import { MergedDayAssignment, DoctorRef, isAcCover, isOwnGuardia } from '../../core/models/rota.model';
 import { Doctor } from '../../core/models/doctor.model';
 
 export interface ReplacementEvent {
@@ -382,7 +382,7 @@ export class DayCellComponent {
         .filter((doctor) => doctor.role !== 'refuerzo')
         .map((doctor) => ({ doctor, coveredByAp: false })),
       ...assignment.apDoctors
-        .filter((doctor) => doctor.role === 'guardia_ac')
+        .filter(isAcCover)
         .map((doctor) => ({ doctor, coveredByAp: true })),
     ];
   });

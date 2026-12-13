@@ -53,9 +53,8 @@ describe('DoctorPoolService', () => {
     expect(service.doctors()[0].name).toBe('Dr. Garcia');
   });
 
-  it('al cambiar de equipo sustituye los profesionales y olvida el orden de generación', () => {
+  it('al cambiar de equipo sustituye los profesionales', () => {
     service.loadTeam(team(mockDoctors));
-    service.applyOrder('AC', ['doc-002', 'doc-001']);
 
     const other: Doctor[] = [{ id: 'doc-001', name: 'Dra. Otra', department: 'X', rota_type: 'AC' }, mockDoctors[1]];
     service.loadTeam(team(other, 2));
@@ -71,56 +70,44 @@ describe('DoctorPoolService', () => {
     expect(service.doctors().map((d) => d.id)).toEqual(['doc-011']);
   });
 
-  it('reordena el grupo indicado sin tocar el otro', () => {
+  describe('moveDoctor', () => {
+    const mixed: Doctor[] = [
+      { id: 'a1', name: 'A1', department: 'X', rota_type: 'AC' },
+      { id: 'p1', name: 'P1', department: 'X', rota_type: 'AP' },
+      { id: 'a2', name: 'A2', department: 'X', rota_type: 'AC' },
+      { id: 'p2', name: 'P2', department: 'X', rota_type: 'AP' },
+      { id: 'a3', name: 'A3', department: 'X', rota_type: 'AC' },
+    ];
+
+    it('reordena el grupo, guarda la lista con el otro grupo intacto en sus huecos y conserva el orden', () => {
+      service.loadTeam(team(mixed));
+
+      service.moveDoctor('AC', 0, 2).subscribe();
+
+      expect(service.acDoctors().map((d) => d.id)).toEqual(['a2', 'a3', 'a1']);
+      expect(service.apDoctors().map((d) => d.id)).toEqual(['p1', 'p2']);
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body.doctors.map((d: Doctor) => d.id)).toEqual(['a2', 'p1', 'a3', 'p2', 'a1']);
+      req.flush(team(mixed));
+    });
+
+    it('una segunda reordenación parte del orden ya mostrado', () => {
+      service.loadTeam(team(mixed));
+      service.moveDoctor('AC', 0, 2).subscribe();
+      httpTesting.expectOne('/api/v1/teams/1/doctors').flush(team(mixed));
+
+      service.moveDoctor('AC', 2, 0).subscribe();
+
+      expect(service.acDoctors().map((d) => d.id)).toEqual(['a1', 'a2', 'a3']);
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      expect(req.request.body.doctors.map((d: Doctor) => d.id)).toEqual(['a1', 'p1', 'a2', 'p2', 'a3']);
+      req.flush(team(mixed));
+    });
+  });
+
+  it('añade un profesional al final de la lista del equipo', () => {
     service.loadTeam(team(mockDoctors));
-
-    service.applyOrder('AC', ['doc-002', 'doc-001']);
-
-    expect(service.doctors().map((d) => d.id)).toEqual(['doc-002', 'doc-001', 'doc-011']);
-  });
-
-  it('aplica el orden guardado si los profesionales se cargan después', () => {
-    service.loadTeam(team([]));
-    service.applyOrder('AC', ['doc-002', 'doc-001']);
-    httpTesting.expectOne('assets/doctors.json').flush(mockDoctors);
-    httpTesting.expectOne('/api/v1/teams/1/doctors').flush(team(mockDoctors));
-
-    expect(service.getDoctorsByType('AC').map((d) => d.id)).toEqual(['doc-002', 'doc-001']);
-  });
-
-  it('deja al final los profesionales que no figuran en el orden', () => {
-    service.loadTeam(team(mockDoctors));
-
-    service.applyOrder('AC', ['doc-002']);
-
-    expect(service.getDoctorsByType('AC').map((d) => d.id)).toEqual(['doc-002', 'doc-001']);
-  });
-
-  it('resetOrder vuelve al orden original y conserva las altas manuales', () => {
-    service.loadTeam(team(mockDoctors));
-    const newDoctor: Doctor = { id: 'doc-099', name: 'Dr. Nuevo', department: 'X', rota_type: 'AC' };
-    service.addDoctor(newDoctor).subscribe();
-    httpTesting.expectOne('/api/v1/teams/1/doctors').flush(team([...mockDoctors, newDoctor]));
-    service.applyOrder('AC', ['doc-099', 'doc-002', 'doc-001']);
-
-    service.resetOrder();
-
-    expect(service.getDoctorsByType('AC').map((d) => d.id)).toEqual(['doc-001', 'doc-002', 'doc-099']);
-  });
-
-  it('resetOrder impide que un orden anterior se reaplique al cargar', () => {
-    service.loadTeam(team([]));
-    service.applyOrder('AC', ['doc-002', 'doc-001']);
-    service.resetOrder();
-    httpTesting.expectOne('assets/doctors.json').flush(mockDoctors);
-    httpTesting.expectOne('/api/v1/teams/1/doctors').flush(team(mockDoctors));
-
-    expect(service.getDoctorsByType('AC').map((d) => d.id)).toEqual(['doc-001', 'doc-002']);
-  });
-
-  it('añade un profesional guardando la lista del equipo en su orden original', () => {
-    service.loadTeam(team(mockDoctors));
-    service.applyOrder('AC', ['doc-002', 'doc-001']);
     const newDoctor: Doctor = { id: 'doc-004', name: 'Dr. Fernandez', department: 'Neurologia', rota_type: 'AC' };
 
     service.addDoctor(newDoctor).subscribe();
@@ -136,7 +123,6 @@ describe('DoctorPoolService', () => {
 
   it('sustituye la lista entera por la de un fichero', () => {
     loadSeededTeam();
-    service.applyOrder('AC', ['doc-002', 'doc-001']);
     const uploaded: Doctor[] = [
       { id: 'doc-100', name: 'Dra. Subida', department: 'Urgencias', rota_type: 'AP' },
       { id: 'doc-101', name: 'Dr. Subido', department: 'Urgencias', rota_type: 'AC' },
@@ -167,9 +153,8 @@ describe('DoctorPoolService', () => {
       mockDoctors[2],
     ];
 
-    it('setVacations guarda la lista en su orden original y conserva los periodos de otros años', () => {
+    it('setVacations guarda la lista en su orden y conserva los periodos de otros años', () => {
       service.loadTeam(team(withVacations()));
-      service.applyOrder('AC', ['doc-002', 'doc-001']);
 
       service.setVacations('doc-001', [{ start: '2026-08-03', end: '2026-08-05' }], 2026).subscribe();
       const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
@@ -186,7 +171,7 @@ describe('DoctorPoolService', () => {
       req.flush(team(sent));
 
       expect(service.doctors().find((d) => d.id === 'doc-001')!.vacations!.length).toBe(3);
-      expect(service.acDoctors().map((d) => d.id)).toEqual(['doc-002', 'doc-001']);
+      expect(service.acDoctors().map((d) => d.id)).toEqual(['doc-001', 'doc-002']);
     });
 
     it('setVacations con una lista vacía quita las vacaciones del año', () => {

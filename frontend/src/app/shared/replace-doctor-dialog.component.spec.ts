@@ -46,6 +46,33 @@ describe('ReplaceDoctorDialogComponent', () => {
     expect(texts(el, 'button:not(.btn-cancel)')).toEqual(['Añadir al refuerzo']);
   });
 
+  it('con cobertura AC la ofrece tras la guardia propia y emite el grupo AP', () => {
+    const fixture = createDialog();
+    const torres = { doctor_id: 'doc-012', doctor_name: 'Dr. Torres', role: 'guardia_ac' as const };
+    fixture.componentRef.setInput('rotaType', 'AP');
+    fixture.componentRef.setInput('acCover', torres);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const choices: unknown[] = [];
+    fixture.componentInstance.selected.subscribe((c) => choices.push(c));
+
+    expect(texts(el, 'button:not(.btn-cancel)')).toEqual([
+      'Sustituir a Dr. Garcia en la guardia AP',
+      'Sustituir a Dr. Torres en la guardia AC',
+      'Sustituir a Dr. Lopez en el refuerzo',
+      'Sustituir a Dr. Ruiz (AC) en el refuerzo',
+      'Añadir al refuerzo',
+    ]);
+    (el.querySelector('[data-testid="replace-ac-cover-option"]') as HTMLElement).click();
+    expect(choices).toEqual([{ doctor_id: 'doc-012', doctor_name: 'Dr. Torres', rota_type: 'AP' }]);
+  });
+
+  it('sin cobertura AC no aparece esa opción', () => {
+    const el: HTMLElement = createDialog().nativeElement;
+
+    expect(el.querySelector('[data-testid="replace-ac-cover-option"]')).toBeNull();
+  });
+
   it('emite added al pulsar Añadir al refuerzo', () => {
     const fixture = createDialog();
     let added = 0;

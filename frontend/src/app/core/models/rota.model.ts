@@ -16,6 +16,9 @@ export interface DoctorRef {
 /** Guardia propia del grupo del cuadrante: ni refuerzo ni la guardia AC que cubre un AP (sin papel cuenta como guardia) */
 export const isOwnGuardia = (ref: DoctorRef): boolean => ref.role !== 'refuerzo' && ref.role !== 'guardia_ac';
 
+/** Guardia AC del día que cubre un profesional AP (fila del cuadrante AP) */
+export const isAcCover = (ref: DoctorRef): boolean => ref.role === 'guardia_ac';
+
 /**
  * Método con el que se generó un cuadrante guardado. Todos los nuevos usan 'single-wheel';
  * 'wheels' y 'balanced' son métodos retirados que pueden conservar los cuadrantes antiguos.
@@ -65,7 +68,7 @@ export interface RotaResponse {
   rota_type: RotaType;
   doctors_per_day: number;
   generated_at: string;
-  /** Ids del grupo en el orden con que se generó; ausente en respuestas antiguas */
+  /** Ids del grupo en el orden con que se generó; ausente en respuestas antiguas; la interfaz no lo usa para ordenar la lista */
   doctor_order?: string[];
   schedule: DayAssignment[];
   stats: StatsResponse;
