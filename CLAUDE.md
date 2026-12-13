@@ -95,6 +95,13 @@ Dos workflows de GitHub Actions en `.github/workflows/`:
 
 Una PR no se mezcla con la CI en rojo. La CI **no** sustituye a la verificación visual: no levanta el stack ni abre el navegador. Si cambian las versiones de Node de los Dockerfiles, actualizar también `ci.yml`.
 
+## Pull Requests
+
+- Las PRs van a `pcarom/rota-poc-2027` (remoto `origin`): `gh pr create -R pcarom/rota-poc-2027 …`. El repositorio por defecto de `gh` en este checkout es `alex952/rota-poc` (remoto `upstream`), que ya no es el destino.
+- **Siempre que se pueda, PRs apiladas.** Si un cambio depende de otro que aún no está en `main`, no se junta todo en una PR grande: cada rama sale de la anterior, cada PR tiene como base la rama de la anterior y se enlazan en un stack de GitHub con la extensión `gh stack` (github/gh-stack; no existe `gh pr stack`). Así cada PR se revisa sola y se mezclan de abajo arriba (`gh stack merge`, atómico).
+- `gh stack` no tiene `-R` y resuelve incluso las URLs completas contra el repositorio por defecto de `gh`, así que siempre con `GH_REPO`: `GH_REPO=pcarom/rota-poc-2027 gh stack link <PR de abajo> <PR de arriba>`.
+- Los cambios independientes entre sí van en PRs separadas contra `main`, no en un stack.
+
 ## Verificación Visual (obligatoria antes del commit)
 
 Las builds y los tests no ven la aplicación. Un cambio puede compilar, pasar los
