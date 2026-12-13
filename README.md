@@ -89,6 +89,7 @@ rota-poc/
 | [docs/BACKEND_ARCHITECTURE_REFERENCE.md](docs/BACKEND_ARCHITECTURE_REFERENCE.md) | Referencia de módulos NestJS y flujos de petición |
 | [docs/ALGORITHM.md](docs/ALGORITHM.md) | Diseño del algoritmo de asignación, restricciones y compromisos |
 | [docs/visualizations/ruedas.html](docs/visualizations/ruedas.html) | Visualización interactiva del método de asignación «Rueda única» |
+| [docs/visualizations/dotacion.html](docs/visualizations/dotacion.html) | Calculadora de dotación: horas medias AC y AP según el número de profesionales |
 | [docs/samples/README.md](docs/samples/README.md) | Formato de los ficheros JSON y CSV para cargar la lista de médicos de un equipo |
 
 ## Stack tecnológico

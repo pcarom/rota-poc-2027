@@ -1,0 +1,816 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dotación de guardias</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Mismo sistema visual que ruedas.html: azul AC, verde AP, naranja refuerzo, tinta azul marino.
+   Como el verde y el naranja se confunden con protanopía, el refuerzo lleva siempre trama
+   diagonal además del color (codificación secundaria). */
+:root {
+  --bg: #f4f5fa;
+  --surface: #ffffff;
+  --surface-2: #eceef6;
+  --ink: #161a3a;
+  --muted: #5b6080;
+  --line: #d9dcea;
+  --grid: #e6e8f2;
+  --navy: #1a237e;
+  --ac: #1565c0;
+  --ap: #2e7d32;
+  --ref: #e65100;
+  --ok: #1b7f4b;
+  --warn: #b45309;
+  --bad: #c62828;
+  --bad-soft: #fdecec;
+  --warn-soft: #fff3e0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1120; --surface: #171b2f; --surface-2: #20253d; --ink: #e9ebf7; --muted: #a2a7c6;
+    --line: #2d3352; --grid: #262b45; --navy: #9fa8ff; --ac: #64a8ff; --ap: #6cc070; --ref: #ffa25c;
+    --ok: #5fcf8f; --warn: #f0b84e; --bad: #ff7b7b; --bad-soft: #3a1c22; --warn-soft: #3a2614;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1120; --surface: #171b2f; --surface-2: #20253d; --ink: #e9ebf7; --muted: #a2a7c6;
+  --line: #2d3352; --grid: #262b45; --navy: #9fa8ff; --ac: #64a8ff; --ap: #6cc070; --ref: #ffa25c;
+  --ok: #5fcf8f; --warn: #f0b84e; --bad: #ff7b7b; --bad-soft: #3a1c22; --warn-soft: #3a2614;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.55; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 64px;
+}
+.page { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; color: var(--ink); }
+h1 { font-size: clamp(2.2rem, 6vw, 3.8rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+a { color: var(--navy); font-weight: 700; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.note { color: var(--muted); font-size: 0.92rem; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+
+header { display: flex; flex-direction: column; gap: 14px; }
+header .lede { font-size: 1.12rem; color: var(--muted); }
+header .lede b { color: var(--ink); }
+.crosslink { font-size: 0.95rem; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.card-head { display: flex; flex-direction: column; gap: 4px; }
+
+/* Controles */
+.row { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > label, .field > .lbl { font: 600 0.75rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 4px; gap: 4px; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 600 0.9rem var(--font-body); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 0.9rem var(--font-body); padding: 9px 14px; border-radius: 10px; cursor: pointer; }
+.btn:hover { background: var(--surface-2); }
+.stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.stepper button { border: 0; background: var(--surface-2); color: var(--ink); font: 700 1.1rem var(--font-mono); width: 40px; cursor: pointer; }
+.stepper button:hover { background: var(--line); }
+.stepper input { width: 64px; border: 0; text-align: center; font: 700 1.05rem var(--font-mono); background: var(--surface); color: var(--ink); padding: 8px 4px; -moz-appearance: textfield; }
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stepper.ac { box-shadow: inset 0 -3px 0 var(--ac); }
+.stepper.ap { box-shadow: inset 0 -3px 0 var(--ap); }
+input.num { width: 72px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 600 0.95rem var(--font-mono); padding: 7px 8px; text-align: right; }
+input.invalid { border-color: var(--bad); background: var(--bad-soft); }
+.tbl-wrap { overflow-x: auto; }
+.cfg { border-collapse: collapse; width: 100%; min-width: 440px; font-size: 0.95rem; }
+.cfg th, .cfg td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+.cfg th { font: 600 0.72rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.cfg th:first-child, .cfg td:first-child { text-align: left; font-weight: 700; }
+.cfg th.g { color: var(--ink); box-shadow: inset 0 -3px 0 var(--navy); }
+.cfg th.r { color: var(--ref); box-shadow: inset 0 -3px 0 var(--ref); }
+.cfg th.n { color: var(--muted); box-shadow: inset 0 -3px 0 var(--line); }
+.hint { font-size: 0.85rem; color: var(--muted); }
+details { border-top: 1px solid var(--line); padding-top: 12px; }
+summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chipd { font: 600 0.75rem var(--font-mono); padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink); }
+.chipd.sp { background: var(--navy); color: var(--surface); }
+
+/* Avisos */
+.alert { border-left: 4px solid var(--bad); background: var(--bad-soft); padding: 12px 16px; border-radius: 0 12px 12px 0; }
+.alert b { color: var(--bad); }
+
+/* Cifras clave */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.kpi { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; background: var(--surface); border-top: 4px solid var(--kc, var(--line)); min-width: 0; }
+.kpi .k { font: 600 0.7rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.kpi .v { font: 800 1.9rem/1.15 var(--font-display); font-variant-numeric: tabular-nums; }
+.kpi .v small { font: 600 0.85rem var(--font-body); color: var(--muted); margin-left: 4px; }
+.kpi .s { font-size: 0.85rem; color: var(--muted); }
+.good { color: var(--ok); font-weight: 700; }
+.warn { color: var(--warn); font-weight: 700; }
+.bad { color: var(--bad); font-weight: 700; }
+
+/* Gráficos */
+.reading { font-size: 1.08rem; padding: 12px 16px; background: var(--surface-2); border-radius: 12px; max-width: none; }
+.reading b { font-family: var(--font-display); }
+.chart { position: relative; width: 100%; min-width: 0; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-title { font: 700 0.95rem var(--font-display); margin-bottom: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.85rem; color: var(--ink); margin-bottom: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: 22px; height: 12px; flex: none; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 0.82rem; line-height: 1.4; padding: 6px 10px; border-radius: 8px; z-index: 5; max-width: 260px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
+.tip b { font-family: var(--font-mono); font-weight: 600; }
+.ax { font: 500 11px var(--font-mono); fill: var(--muted); font-variant-numeric: tabular-nums; }
+.axl { font: 600 11px var(--font-body); fill: var(--muted); }
+.reflabel { font: 700 11px var(--font-body); fill: var(--ink); }
+.gridl { stroke: var(--grid); stroke-width: 1; }
+.refl { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.hit { fill: transparent; cursor: pointer; }
+.hit:hover { fill: var(--surface-2); opacity: .5; }
+.cur-band { fill: var(--surface-2); }
+
+/* Tablas */
+.sum-wrap { overflow-x: auto; }
+.sum { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 0.9rem; }
+.sum th, .sum td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sum th { font: 600 0.72rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; white-space: normal; vertical-align: bottom; }
+.sum th:first-child, .sum td:first-child { text-align: left; }
+.sum tr.pick { cursor: pointer; }
+.sum tr.pick:hover td { background: var(--surface-2); }
+.sum tr.cur td { background: var(--surface-2); font-weight: 700; box-shadow: inset 0 -1px 0 var(--navy), inset 0 1px 0 var(--navy); }
+.sum tr.cur td:first-child { box-shadow: inset 3px 0 0 var(--navy), inset 0 -1px 0 var(--navy), inset 0 1px 0 var(--navy); }
+.sum td.low { color: var(--bad); font-weight: 700; }
+.sum td.dim { color: var(--muted); }
+.sum-btn { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+footer p { max-width: none; }
+
+@media (max-width: 900px) {
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .card { padding: 16px; }
+  .cfg { min-width: 0; }
+  .cfg th, .cfg td { padding: 6px 3px; }
+  .cfg th { font-size: 0.62rem; letter-spacing: 0.02em; }
+  .cfg input.num { width: 52px; padding: 6px 5px; }
+  body { padding-block: 24px 48px; }
+}
+</style>
+
+<div class="page">
+  <header>
+    <p class="eyebrow">Herramienta de dotación · rueda única</p>
+    <h1>Dotación de guardias</h1>
+    <p class="lede">¿Cuántos profesionales <b>AC</b> hacen falta? Cambie el número de AC y AP, las horas y los refuerzos de cada tipo de día, y vea cuántas horas hace cada AC al mes (mínimo 135 h) y cada AP al año (objetivo 425 h). Cada cifra sale de simular el año entero con la misma lógica que el generador de cuadrantes.</p>
+    <p class="crosslink">Cómo se reparten los turnos: <a href="ruedas.html">Ruedas de guardia</a></p>
+  </header>
+
+  <section class="card" aria-labelledby="in-title">
+    <div class="card-head">
+      <p class="eyebrow">Datos de partida</p>
+      <h2 id="in-title">Qué quiere simular</h2>
+    </div>
+    <div class="row">
+      <div class="field"><span class="lbl" id="l-year">Año</span>
+        <div class="seg" role="group" aria-labelledby="l-year" id="year-seg"></div></div>
+      <div class="field"><span class="lbl" id="l-preset">Ajuste rápido</span>
+        <div class="seg" role="group" aria-labelledby="l-preset" id="preset-seg"></div></div>
+      <div class="field"><label for="n-ac">Profesionales AC</label>
+        <div class="stepper ac"><button type="button" data-step="-1" data-for="n-ac" aria-label="Un AC menos">−</button><input id="n-ac" type="number" inputmode="numeric" min="1" max="20"><button type="button" data-step="1" data-for="n-ac" aria-label="Un AC más">+</button></div></div>
+      <div class="field"><label for="n-ap">Profesionales AP</label>
+        <div class="stepper ap"><button type="button" data-step="-1" data-for="n-ap" aria-label="Un AP menos">−</button><input id="n-ap" type="number" inputmode="numeric" min="1" max="80"><button type="button" data-step="1" data-for="n-ap" aria-label="Un AP más">+</button></div></div>
+    </div>
+    <div class="tbl-wrap"><table class="cfg" id="cfg"></table></div>
+    <p class="hint" id="cfg-note"></p>
+    <div class="row">
+      <div class="field"><label for="t-ac">Mínimo AC (h por mes)</label><input class="num" id="t-ac" type="number" inputmode="numeric" min="1" max="744"></div>
+      <div class="field"><label for="t-ap">Objetivo AP (h por año)</label><input class="num" id="t-ap" type="number" inputmode="numeric" min="1" max="8784"></div>
+      <button type="button" class="btn" id="reset">Restablecer horarios del año</button>
+    </div>
+    <p class="hint">Cambiar de año o de ajuste rápido recarga los horarios por defecto de ese año; después puede tocar lo que quiera. Horas de guardia entre 1 y 24; el refuerzo, entre 1 y 24. Los refuerzos por día son 1 o 2: el segundo de dos festivos consecutivos lleva siempre 2.</p>
+    <details>
+      <summary>Festivos usados en <span id="hol-year"></span></summary>
+      <div class="chips" id="hol-list"></div>
+    </details>
+  </section>
+
+  <section class="card" id="results" aria-labelledby="res-title">
+    <div class="card-head">
+      <p class="eyebrow">Resumen</p>
+      <h2 id="res-title">Resultado con la configuración actual</h2>
+    </div>
+    <div class="alert" id="alert" hidden role="alert"></div>
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section class="card" aria-labelledby="sw-title">
+    <div class="card-head">
+      <p class="eyebrow">La pregunta · cuántos AC</p>
+      <h2 id="sw-title">Barrido del número de AC</h2>
+      <p class="note">Todo lo demás se queda como está. Pulse una fila de la tabla o una columna de un gráfico para aplicar ese número de AC.</p>
+    </div>
+    <p class="reading" id="reading"></p>
+    <div class="grid2">
+      <div><div class="chart-title">AP: media de horas al año</div><div class="legend" id="lg-sw1"></div><div class="chart" id="ch-sw1"></div></div>
+      <div><div class="chart-title">AC: horas al mes</div><div class="legend" id="lg-sw2"></div><div class="chart" id="ch-sw2"></div></div>
+    </div>
+    <div class="sum-wrap"><table class="sum" id="sweep"></table></div>
+  </section>
+
+  <section class="card" aria-labelledby="m-title">
+    <div class="card-head">
+      <p class="eyebrow">Configuración actual · AC</p>
+      <h2 id="m-title">Horas de un AC mes a mes</h2>
+      <p class="note">Media de los AC de cada mes, con guardia y refuerzo apilados. El rombo es el AC que menos horas hace ese mes.</p>
+    </div>
+    <div class="legend" id="lg-m"></div>
+    <div class="chart" id="ch-m"></div>
+  </section>
+
+  <section class="card" aria-labelledby="p-title">
+    <div class="card-head">
+      <p class="eyebrow">Configuración actual · AP</p>
+      <h2 id="p-title">Horas anuales de cada AP</h2>
+      <p class="note">Un AP por barra, ordenados de menos a más horas.</p>
+    </div>
+    <div class="legend" id="lg-p"></div>
+    <div class="chart" id="ch-p"></div>
+    <details>
+      <summary>Detalle por profesional</summary>
+      <div class="grid2" style="margin-top:12px">
+        <div><h3>AC por mes</h3><div class="sum-wrap" style="margin-top:8px"><table class="sum" id="det-ac" style="min-width:760px"></table></div></div>
+        <div><h3>AP por año</h3><div class="sum-wrap" style="margin-top:8px"><table class="sum" id="det-ap" style="min-width:320px"></table></div></div>
+      </div>
+    </details>
+  </section>
+
+  <footer>
+    <p><b>Supuestos.</b> Los resultados son los del algoritmo, no una media aproximada: la página repite la lógica del backend (<code>assignSingleWheel</code> en <code>single-wheel.ts</code>, <code>refuerzosForDay</code> y <code>planAcRefuerzos</code> en <code>assignment.service.ts</code>, <code>dayCategory</code> en <code>shift-config.ts</code>) sobre el año completo. Simula un año sin cuadrante previo: no hay continuación del año anterior ni deudas heredadas. Los refuerzos que hacen los AC para llegar al mínimo mensual se reservan antes de repartir los de AP, igual que en la aplicación. Los profesionales son anónimos («AC 1», «AP 1»…) y el orden de la lista es el de numeración. Con 2026 y 2027 los festivos son los de Alicante (Comunitat Valenciana) más los festivos especiales de sanidad; el desplegable de arriba los lista. Con la configuración del año 2026 las horas son las del horario histórico; desde 2027 las fija la configuración de cada equipo.</p>
+    <p>Si cambian <code>single-wheel.ts</code> o las reglas de refuerzo en el backend, hay que actualizar también esta copia (bloque «Motor»).</p>
+  </footer>
+</div>
+
+<script>
+// ===== MOTOR-INICIO =====
+// Copia fiel de la lógica del backend; sin DOM. Se prueba contra el backend real.
+const CATS = ['weekday', 'friday', 'saturday', 'sunday', 'holiday', 'special_holiday'];
+const CAT_LABEL = { weekday: 'Lunes a jueves', friday: 'Viernes', saturday: 'Sábado', sunday: 'Domingo', holiday: 'Festivo', special_holiday: 'Festivo especial' };
+const SPECIAL_MD = ['01-01', '01-06', '12-24', '12-25', '12-31'];
+const HOLIDAYS = {
+  2026: ['2026-01-01', '2026-01-06', '2026-03-19', '2026-04-03', '2026-04-06', '2026-05-01', '2026-06-24', '2026-08-15', '2026-10-09', '2026-10-12', '2026-11-01', '2026-12-06', '2026-12-08', '2026-12-25'],
+  2027: ['2027-01-01', '2027-01-06', '2027-03-19', '2027-03-26', '2027-03-29', '2027-05-01', '2027-08-15', '2027-10-09', '2027-10-12', '2027-11-01', '2027-12-06', '2027-12-08', '2027-12-25'],
+};
+// g = horas de guardia, r = horas de refuerzo, n = refuerzos del día
+const DEFAULT_CFG = {
+  2026: { weekday: { g: 17, r: 7, n: 1 }, friday: { g: 17, r: 7, n: 1 }, saturday: { g: 18, r: 7, n: 1 }, sunday: { g: 23, r: 12, n: 1 }, holiday: { g: 23, r: 12, n: 1 }, special_holiday: { g: 23, r: 12, n: 2 } },
+  2027: { weekday: { g: 17, r: 7, n: 1 }, friday: { g: 18, r: 7, n: 1 }, saturday: { g: 24, r: 12, n: 1 }, sunday: { g: 23, r: 12, n: 1 }, holiday: { g: 23, r: 12, n: 1 }, special_holiday: { g: 23, r: 12, n: 2 } },
+};
+const WHEELS = ['weekday', 'saturday', 'sunday', 'holiday'];
+
+// Días del año con lo que necesita la lógica: festivo, categoría y día de la semana.
+function buildDays(year) {
+  const holidays = new Set(HOLIDAYS[year]);
+  const days = [];
+  for (let d = new Date(Date.UTC(year, 0, 1)); d.getUTCFullYear() === year; d.setUTCDate(d.getUTCDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10);
+    const weekday = d.getUTCDay();
+    const special = SPECIAL_MD.includes(iso.slice(5));
+    const pub = special || holidays.has(iso);
+    const hol = pub || weekday === 0;
+    const cat = special ? 'special_holiday' : pub ? 'holiday' : weekday === 6 ? 'saturday' : weekday === 0 ? 'sunday' : weekday === 5 ? 'friday' : 'weekday';
+    days.push({ iso, weekday, month: d.getUTCMonth(), pub, hol, cat });
+  }
+  return days;
+}
+// Refuerzos del día (refuerzosForDay): la categoría manda, salvo el segundo de dos festivos
+// consecutivos (domingo incluido), que lleva 2. El 31 de dic anterior es festivo especial.
+function refuerzosForDay(days, i, cfg) {
+  const configured = cfg[days[i].cat].n;
+  if (!days[i].hol) return configured;
+  const prevHol = i === 0 ? true : days[i - 1].hol;
+  return prevHol ? 2 : configured;
+}
+const wheelOf = (d) => (d.pub ? 'holiday' : d.weekday === 0 ? 'sunday' : d.weekday === 6 ? 'saturday' : 'weekday');
+function startsFullWorkWeek(days, i) {
+  if (!days[i] || days[i].weekday !== 1) return false;
+  for (let k = 0; k < 5; k++) if (!days[i + k] || wheelOf(days[i + k]) !== 'weekday') return false;
+  return true;
+}
+class Infeasible extends Error {}
+
+// assignSingleWheel sin continuación: 1 guardia al día y `refByDay[i]` refuerzos.
+function assignSingleWheel(N, days, refByDay) {
+  const st = { weekday: 0, saturday: Math.floor(N / 4), sunday: Math.floor((2 * N) / 4), holiday: Math.floor((3 * N) / 4) };
+  const refWheels = {};
+  for (const w of WHEELS) refWheels[w] = { pointer: (st[w] + Math.floor(N / 2)) % N, pending: [] };
+  const guardiaWheel = { pointer: 0, pending: [] };
+  const last = new Array(N).fill(-9);
+  const result = [];
+  for (let i = 0; i < days.length; i++) {
+    if (N === 5 && startsFullWorkWeek(days, i)) refWheels.weekday.pointer = (refWheels.weekday.pointer + 1) % N;
+    if (N % 7 === 0 && i > 0 && i % N === 0) guardiaWheel.pointer = (guardiaWheel.pointer + 1) % N;
+    const required = 1 + refByDay[i];
+    if (N < required) throw new Infeasible('pequeño');
+    const isRested = (d) => last[d] !== i - 1;
+    const chosen = [];
+    const fill = (wheel, count) => {
+      const target = chosen.length + count;
+      const isFree = (d) => isRested(d) && !chosen.includes(d);
+      let freeCount = 0;
+      for (let d = 0; d < N; d++) if (isFree(d)) freeCount++;
+      if (freeCount >= count) {
+        for (const d of [...wheel.pending]) {
+          if (chosen.length < target && isFree(d)) {
+            chosen.push(d);
+            wheel.pending.splice(wheel.pending.indexOf(d), 1);
+          }
+        }
+        for (let step = 0; chosen.length < target && step < N; step++) {
+          const d = wheel.pointer;
+          wheel.pointer = (wheel.pointer + 1) % N;
+          if (isFree(d)) chosen.push(d); else wheel.pending.push(d);
+        }
+        if (chosen.length < target) throw new Infeasible('pequeño');
+        return;
+      }
+      const candidates = [...wheel.pending.map((id) => ({ id, offset: null })), ...Array.from({ length: N }, (_, offset) => ({ id: (wheel.pointer + offset) % N, offset }))];
+      const seen = new Set(chosen);
+      const ordered = candidates.filter((e) => !seen.has(e.id) && seen.add(e.id));
+      const picks = [...ordered.filter((e) => isRested(e.id)), ...ordered.filter((e) => !isRested(e.id))].slice(0, count);
+      let furthest = -1;
+      for (const p of picks) {
+        chosen.push(p.id);
+        if (p.offset === null) wheel.pending.splice(wheel.pending.indexOf(p.id), 1); else furthest = Math.max(furthest, p.offset);
+      }
+      wheel.pointer = (wheel.pointer + furthest + 1) % N;
+    };
+    fill(guardiaWheel, 1);
+    if (refByDay[i] > 0) fill(refWheels[wheelOf(days[i])], refByDay[i]);
+    for (const d of chosen) last[d] = i;
+    result.push(chosen);
+  }
+  return result;
+}
+
+// Mínimo de grupo de assignRota: 2 × pico de profesionales por día.
+function checkPool(role, N, refByDay) {
+  const peak = Math.max(...refByDay.map((r) => 1 + r));
+  if (N < peak * 2) throw new Infeasible(`El grupo ${role} de ${N} ${N === 1 ? 'profesional es demasiado pequeño' : 'profesionales es demasiado pequeño'}: se necesitan al menos ${peak * 2} (${peak} por día × 2 por el descanso).`);
+}
+
+// generateRotas: AC, planAcRefuerzos y AP. Devuelve horas por profesional.
+function computeYear({ year, nAc, nAp, cfg, acMin }) {
+  const days = buildDays(year);
+  const D = days.length;
+  const gH = (i) => cfg[days[i].cat].g;
+  const rH = (i) => cfg[days[i].cat].r;
+  const capacity = days.map((_, i) => refuerzosForDay(days, i, cfg));
+
+  // AC: sólo guardia
+  const acZero = new Array(D).fill(0);
+  checkPool('AC', nAc, acZero);
+  const acAssigned = assignSingleWheel(nAc, days, acZero);
+  const acG = acAssigned.map((c) => c[0]);
+  const acRefs = days.map(() => []);
+
+  // planAcRefuerzos
+  const reserved = new Array(D).fill(0);
+  const has = (i, d) => i >= 0 && i < D && (acG[i] === d || acRefs[i].includes(d));
+  for (let month = 0; month < 12; month++) {
+    const idxs = [];
+    for (let i = 0; i < D; i++) if (days[i].month === month) idxs.push(i);
+    if (idxs.length === 0) continue;
+    const hoursOf = (d) => idxs.reduce((s, i) => s + (acG[i] === d ? gH(i) : 0) + (acRefs[i].includes(d) ? rH(i) : 0), 0);
+    const deficits = Array.from({ length: nAc }, (_, d) => ({ d, missing: acMin - hoursOf(d) }))
+      .filter((e) => e.missing > 0)
+      .sort((a, b) => b.missing - a.missing);
+    for (const { d } of deficits) {
+      let missing = acMin - hoursOf(d);
+      const guardiaDays = idxs.filter((i) => acG[i] === d);
+      for (const i of guardiaDays) {
+        if (missing <= 0) break;
+        const ri = i - 1;
+        if (ri < 0 || days[ri].month !== month || has(ri, d) || has(ri - 1, d) || reserved[ri] >= capacity[ri]) continue;
+        acRefs[ri].push(d);
+        reserved[ri] += 1;
+        missing -= rH(ri);
+      }
+    }
+  }
+
+  // AP: guardia y refuerzos no reservados
+  const apRef = capacity.map((c, i) => Math.max(0, c - reserved[i]));
+  checkPool('AP', nAp, apRef);
+  const apAssigned = assignSingleWheel(nAp, days, apRef);
+
+  // Horas
+  const acMonthG = Array.from({ length: nAc }, () => new Array(12).fill(0));
+  const acMonthR = Array.from({ length: nAc }, () => new Array(12).fill(0));
+  const apG = new Array(nAp).fill(0), apR = new Array(nAp).fill(0);
+  let coverage = 0;
+  for (let i = 0; i < D; i++) {
+    const m = days[i].month;
+    acMonthG[acG[i]][m] += gH(i); coverage += gH(i);
+    for (const d of acRefs[i]) { acMonthR[d][m] += rH(i); coverage += rH(i); }
+    apAssigned[i].forEach((d, pos) => {
+      if (pos === 0) { apG[d] += gH(i); coverage += gH(i); } else { apR[d] += rH(i); coverage += rH(i); }
+    });
+  }
+  return { nAc, nAp, acMonthG, acMonthR, apG, apR, coverage, acMin };
+}
+
+// Cifras que se enseñan
+function summarize(res, apTarget) {
+  const { nAc, nAp, acMonthG, acMonthR, apG, apR, acMin } = res;
+  const acMonth = acMonthG.map((row, i) => row.map((g, m) => g + acMonthR[i][m]));
+  const flat = acMonth.flat();
+  const acMonthMean = flat.reduce((s, v) => s + v, 0) / flat.length;
+  const apTot = apG.map((g, j) => g + apR[j]);
+  const apMean = apTot.reduce((s, v) => s + v, 0) / nAp;
+  const below = flat.filter((v) => v < acMin).length;
+  const monthMeanG = Array.from({ length: 12 }, (_, m) => acMonthG.reduce((s, r) => s + r[m], 0) / nAc);
+  const monthMeanR = Array.from({ length: 12 }, (_, m) => acMonthR.reduce((s, r) => s + r[m], 0) / nAc);
+  const monthMin = Array.from({ length: 12 }, (_, m) => Math.min(...acMonth.map((r) => r[m])));
+  const monthMinWho = Array.from({ length: 12 }, (_, m) => acMonth.findIndex((r) => r[m] === monthMin[m]));
+  return {
+    nAc, acMonth, acMonthMean, acYearMean: acMonthMean * 12, worstAcMonth: Math.min(...flat), below,
+    acRefHours: acMonthR.flat().reduce((s, v) => s + v, 0),
+    apTot, apMean, apDelta: apMean - apTarget, apMin: Math.min(...apTot), apMax: Math.max(...apTot),
+    monthMeanG, monthMeanR, monthMin, monthMinWho, coverage: res.coverage,
+  };
+}
+// ===== MOTOR-FIN =====
+
+// ---------- Estado e interfaz ----------
+const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const PRESETS = [
+  { id: 'sur', label: 'PAS Alicante Sur', ac: 4, ap: 24, satRef: 6 },
+  { id: 'aaiun', label: 'PAS Aaiun', ac: 4, ap: 28, satRef: 13 },
+];
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const state = { year: 2027, nAc: 4, nAp: 24, cfg: clone(DEFAULT_CFG[2027]), acMin: 135, apTarget: 425, preset: null };
+const $ = (id) => document.getElementById(id);
+const fmt1 = (n) => n.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmt0 = (n) => Math.round(n).toLocaleString('es-ES', { maximumFractionDigits: 0 });
+const signed = (n) => (n >= 0 ? '+' : '-') + fmt1(Math.abs(n));
+const SVGNS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}, parent) => {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+};
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function buildStaticControls() {
+  $('year-seg').innerHTML = [2026, 2027].map((y) => `<button type="button" data-year="${y}" aria-pressed="false">${y}</button>`).join('');
+  $('preset-seg').innerHTML = PRESETS.map((p) => `<button type="button" data-preset="${p.id}" aria-pressed="false">${p.label}</button>`).join('');
+  const rows = CATS.map((c) => `<tr><td>${CAT_LABEL[c]}</td>
+    <td><input class="num" type="number" inputmode="numeric" min="1" max="24" data-cat="${c}" data-key="g" aria-label="Horas de guardia, ${CAT_LABEL[c]}"></td>
+    <td><input class="num" type="number" inputmode="numeric" min="1" max="24" data-cat="${c}" data-key="r" aria-label="Horas de refuerzo, ${CAT_LABEL[c]}"></td>
+    <td><input class="num" type="number" inputmode="numeric" min="1" max="2" data-cat="${c}" data-key="n" aria-label="Número de refuerzos, ${CAT_LABEL[c]}"></td></tr>`).join('');
+  $('cfg').innerHTML = `<thead><tr><th>Tipo de día</th><th class="g">Horas guardia</th><th class="r">Horas refuerzo</th><th class="n">Refuerzos</th></tr></thead><tbody>${rows}</tbody>`;
+}
+
+function syncControls() {
+  for (const b of document.querySelectorAll('[data-year]')) b.setAttribute('aria-pressed', String(Number(b.dataset.year) === state.year));
+  syncPresetButtons();
+  $('n-ac').value = state.nAc; $('n-ap').value = state.nAp;
+  $('t-ac').value = state.acMin; $('t-ap').value = state.apTarget;
+  for (const inp of document.querySelectorAll('#cfg input')) inp.value = state.cfg[inp.dataset.cat][inp.dataset.key];
+  $('hol-year').textContent = state.year;
+  $('cfg-note').textContent = state.year < 2027
+    ? 'En la aplicación, los cuadrantes de 2026 usan siempre el horario histórico; la configuración de horarios por equipo sólo se aplica desde 2027. Aquí puede cambiar las horas de 2026 para simular otros escenarios.'
+    : 'Valores por defecto de la configuración de horarios del equipo (botón «Horarios» de la aplicación).';
+  const sp = SPECIAL_MD.map((md) => `${state.year}-${md}`);
+  const all = [...new Set([...HOLIDAYS[state.year], ...sp])].sort();
+  const fmtD = (iso) => new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
+  $('hol-list').innerHTML = all.map((iso) => `<span class="chipd ${sp.includes(iso) ? 'sp' : ''}" title="${sp.includes(iso) ? 'Festivo especial de sanidad' : 'Festivo'}">${fmtD(iso)}${sp.includes(iso) ? ' ★' : ''}</span>`).join('');
+}
+
+function applyYear(year, presetId) {
+  state.year = year;
+  state.cfg = clone(DEFAULT_CFG[year]);
+  state.preset = presetId || null;
+  const p = PRESETS.find((x) => x.id === presetId);
+  if (p) {
+    state.nAc = p.ac; state.nAp = p.ap;
+    if (year >= 2027) state.cfg.saturday.r = p.satRef;
+  }
+  syncControls();
+  schedule();
+}
+
+// Entradas numéricas con validación
+function readInt(inp, min, max) {
+  const v = Number(inp.value);
+  const ok = inp.value !== '' && Number.isInteger(v) && v >= min && v <= max;
+  inp.classList.toggle('invalid', !ok);
+  return ok ? v : null;
+}
+function wire() {
+  $('year-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-year]'); if (b) applyYear(Number(b.dataset.year), null); });
+  $('preset-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-preset]'); if (b) applyYear(state.year, b.dataset.preset); });
+  $('reset').addEventListener('click', () => applyYear(state.year, null));
+  const bind = (el, min, max, set) => {
+    const inp = typeof el === 'string' ? $(el) : el;
+    inp.addEventListener('input', () => { const v = readInt(inp, min, max); if (v !== null) { set(v); state.preset = null; syncPresetButtons(); schedule(); } });
+    inp.addEventListener('change', () => { if (readInt(inp, min, max) === null) syncControls(); });
+  };
+  bind('n-ac', 1, 20, (v) => (state.nAc = v));
+  bind('n-ap', 1, 80, (v) => (state.nAp = v));
+  bind('t-ac', 1, 744, (v) => (state.acMin = v));
+  bind('t-ap', 1, 8784, (v) => (state.apTarget = v));
+  for (const inp of document.querySelectorAll('#cfg input')) {
+    const { cat, key } = inp.dataset;
+    bind(inp, 1, key === 'n' ? 2 : 24, (v) => (state.cfg[cat][key] = v));
+  }
+  for (const b of document.querySelectorAll('.stepper button')) {
+    b.addEventListener('click', () => {
+      const inp = $(b.dataset.for), min = Number(inp.min), max = Number(inp.max);
+      const v = Math.min(max, Math.max(min, (Number(inp.value) || min) + Number(b.dataset.step)));
+      inp.value = v; inp.dispatchEvent(new Event('input'));
+    });
+  }
+  let rt = null;
+  new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => last && renderCharts(), 80); }).observe(document.body);
+}
+function syncPresetButtons() { for (const b of document.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', String(b.dataset.preset === state.preset)); }
+
+let timer = null, last = null;
+function schedule() { clearTimeout(timer); timer = setTimeout(recompute, 120); }
+function setNAc(n) { state.nAc = n; state.preset = null; syncControls(); schedule(); }
+
+// ---------- Cálculo ----------
+function runOne(nAc) {
+  try { const res = computeYear({ year: state.year, nAc, nAp: state.nAp, cfg: state.cfg, acMin: state.acMin }); return { ok: true, res, sum: summarize(res, state.apTarget) }; }
+  catch (e) { if (e instanceof Infeasible) return { ok: false, msg: e.message, nAc }; throw e; }
+}
+function recompute() {
+  const cur = runOne(state.nAc);
+  const ns = new Set();
+  for (let n = 2; n <= 12; n++) ns.add(n);
+  ns.add(state.nAc);
+  const sweep = [...ns].sort((a, b) => a - b).map((n) => (n === state.nAc ? cur : runOne(n)));
+  last = { cur, sweep };
+  renderResults();
+  renderCharts();
+}
+
+// ---------- Resultados ----------
+function renderResults() {
+  const { cur } = last;
+  const alert = $('alert');
+  if (!cur.ok) {
+    alert.hidden = false;
+    alert.innerHTML = `<b>No se puede calcular.</b> ${cur.msg || ''}`;
+    $('kpis').innerHTML = '';
+  } else {
+    alert.hidden = true;
+    const s = cur.sum;
+    const deltaCls = s.apDelta >= 0 ? 'good' : 'warn';
+    const deltaTxt = `${s.apDelta >= 0 ? '▲' : '▼'} ${signed(s.apDelta)} h frente a ${state.apTarget}`;
+    const kpi = (color, k, v, sub) => `<div class="kpi" style="--kc:${color}"><span class="k">${k}</span><span class="v">${v}</span><span class="s">${sub}</span></div>`;
+    $('kpis').innerHTML = [
+      kpi('var(--ac)', 'AC · media al mes', `${fmt1(s.acMonthMean)}<small>h</small>`, `${fmt0(s.acYearMean)} h al año · peor AC-mes ${fmt0(s.worstAcMonth)} h`),
+      kpi('var(--ac)', `AC · meses-persona bajo ${state.acMin} h`, `${s.below}`, s.below === 0 ? '<span class="good">✓ todos cumplen cada mes</span>' : `<span class="bad">▼ de ${s.nAc * 12} meses-persona</span>`),
+      kpi('var(--ref)', 'AC · refuerzos al año', `${fmt0(s.acRefHours)}<small>h</small>`, 'horas de refuerzo que hacen los AC para completar'),
+      kpi('var(--ap)', 'AP · media al año', `${fmt1(s.apMean)}<small>h</small>`, `<span class="${deltaCls}">${deltaTxt}</span> · rango ${fmt0(s.apMin)} a ${fmt0(s.apMax)} h`),
+      kpi('var(--navy)', 'Cobertura del año', `${fmt0(s.coverage)}<small>h</small>`, 'horas totales de guardia y refuerzo, AC y AP'),
+    ].join('');
+  }
+  for (const id of ['m-title', 'p-title']) $(id).closest('section').hidden = !cur.ok;
+  renderDetails();
+  renderSweepTable();
+}
+
+function renderDetails() {
+  if (!last.cur.ok) return;
+  const s = last.cur.sum;
+  const head = `<thead><tr><th>AC</th>${MONTHS.map((m) => `<th>${m}</th>`).join('')}<th>Año</th></tr></thead>`;
+  const body = s.acMonth.map((row, i) => `<tr><td>AC ${i + 1}</td>${row.map((v) => `<td class="${v < state.acMin ? 'low' : ''}">${fmt0(v)}</td>`).join('')}<td>${fmt0(row.reduce((a, b) => a + b, 0))}</td></tr>`).join('');
+  $('det-ac').innerHTML = head + `<tbody>${body}</tbody>`;
+  const { res } = last.cur;
+  $('det-ap').innerHTML = `<thead><tr><th>AP</th><th>Guardia h</th><th>Refuerzo h</th><th>Total h</th></tr></thead><tbody>${res.apG.map((g, j) => `<tr><td>AP ${j + 1}</td><td>${fmt0(g)}</td><td>${fmt0(res.apR[j])}</td><td class="${g + res.apR[j] < state.apTarget ? 'low' : ''}">${fmt0(g + res.apR[j])}</td></tr>`).join('')}</tbody>`;
+}
+
+function renderSweepTable() {
+  const rows = last.sweep.map((r) => {
+    const n = r.ok ? r.sum.nAc : r.nAc;
+    const cur = n === state.nAc ? ' cur' : '';
+    if (!r.ok) return `<tr class="pick${cur}" data-n="${n}"><td><button type="button" class="sum-btn" data-n="${n}">${n} AC</button></td><td colspan="6" class="dim">No viable: grupo demasiado pequeño</td></tr>`;
+    const s = r.sum;
+    return `<tr class="pick${cur}" data-n="${n}">
+      <td><button type="button" class="sum-btn" data-n="${n}" aria-label="Aplicar ${n} AC">${n} AC</button>${n === state.nAc ? ' <span class="note">(actual)</span>' : ''}</td>
+      <td>${fmt1(s.acMonthMean)}</td><td class="${s.worstAcMonth < state.acMin ? 'low' : ''}">${fmt0(s.worstAcMonth)}</td>
+      <td class="${s.below > 0 ? 'low' : ''}">${s.below}</td><td>${fmt0(s.acRefHours)}</td>
+      <td>${fmt1(s.apMean)}</td><td class="${s.apDelta >= 0 ? '' : 'low'}">${signed(s.apDelta)}</td></tr>`;
+  }).join('');
+  $('sweep').innerHTML = `<thead><tr><th>Número de AC</th><th>AC media h/mes</th><th>Peor AC-mes h</th><th>Meses-persona bajo mínimo</th><th>Refuerzos AC h/año</th><th>AP media h/año</th><th>AP Δ frente al objetivo</th></tr></thead><tbody>${rows}</tbody>`;
+  $('sweep').onclick = (e) => { const t = e.target.closest('[data-n]'); if (t) setNAc(Number(t.dataset.n)); };
+
+  // Frase de lectura
+  const ok = last.sweep.filter((r) => r.ok);
+  let m = null;
+  for (let n = 2; ; n++) {
+    const r = ok.find((x) => x.sum.nAc === n);
+    if (!r || r.sum.below > 0) break;
+    m = r;
+  }
+  const rd = $('reading');
+  if (!ok.length) { rd.textContent = 'Con este número de AP no se puede calcular ningún caso: el grupo AP es demasiado pequeño.'; return; }
+  const cur = last.cur.ok ? last.cur.sum : null;
+  const dtxt = (s) => `${fmt1(s.apMean)} h al año (${signed(s.apDelta)} frente a ${state.apTarget})`;
+  let t = m
+    ? `Con hasta <b>${m.sum.nAc} AC</b> todos llegan a ${state.acMin} h cada mes; con ${m.sum.nAc} AC los AP quedan en <b>${dtxt(m.sum)}</b>.`
+    : `Ni con 2 AC llegan todos a ${state.acMin} h cada mes.`;
+  if (cur && (!m || cur.nAc !== m.sum.nAc)) t += ` Con ${cur.nAc} AC (actual) ${cur.below === 0 ? 'todos cumplen' : `hay ${cur.below} meses-persona por debajo`} y los AP quedan en ${dtxt(cur)}.`;
+  rd.innerHTML = t;
+}
+
+// ---------- Gráficos ----------
+function niceTicks(lo, hi, count = 5) {
+  const span = hi - lo || 1, raw = span / (count - 1), mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) || 10 * mag;
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, ticks = [];
+  for (let v = a; v <= b + 1e-9; v += step) ticks.push(Math.round(v * 1000) / 1000);
+  return ticks;
+}
+function hatchDefs(svg, id, color) {
+  const defs = svgEl('defs', {}, svg);
+  const p = svgEl('pattern', { id, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+  svgEl('rect', { width: 6, height: 6, style: `fill:${color}` }, p);
+  svgEl('rect', { width: 2.5, height: 6, style: 'fill:var(--surface)', opacity: '.55' }, p);
+}
+function legend(box, items) {
+  box.innerHTML = items.map((i) => `<span><svg viewBox="0 0 22 12" aria-hidden="true">${i.svg}</svg>${i.label}</span>`).join('');
+}
+const SW = {
+  ac: '<rect x="1" y="1" width="20" height="10" rx="2" style="fill:var(--ac)"/>',
+  ap: '<rect x="1" y="1" width="20" height="10" rx="2" style="fill:var(--ap)"/>',
+  ref: '<defs><pattern id="lgh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--ref)"/><rect width="2.5" height="6" style="fill:var(--surface)" opacity=".55"/></pattern></defs><rect x="1" y="1" width="20" height="10" rx="2" fill="url(#lgh)"/>',
+  lineAc: '<line x1="1" y1="6" x2="21" y2="6" style="stroke:var(--ac)" stroke-width="2.5"/><circle cx="11" cy="6" r="3.5" style="fill:var(--ac);stroke:var(--surface)" stroke-width="1.5"/>',
+  lineAcDash: '<line x1="1" y1="6" x2="21" y2="6" style="stroke:var(--ac)" stroke-width="2" stroke-dasharray="4 3"/><rect x="7.5" y="2.5" width="7" height="7" transform="rotate(45 11 6)" style="fill:var(--surface);stroke:var(--ac)" stroke-width="2"/>',
+  lineAp: '<line x1="1" y1="6" x2="21" y2="6" style="stroke:var(--ap)" stroke-width="2.5"/><circle cx="11" cy="6" r="3.5" style="fill:var(--ap);stroke:var(--surface)" stroke-width="1.5"/>',
+  target: '<line x1="1" y1="6" x2="21" y2="6" style="stroke:var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/>',
+  diamond: '<rect x="7.5" y="2.5" width="7" height="7" transform="rotate(45 11 6)" style="fill:var(--ink);stroke:var(--surface)" stroke-width="1.5"/>',
+};
+
+const tip = (box) => { let t = box.querySelector('.tip'); if (!t) { t = document.createElement('div'); t.className = 'tip'; t.hidden = true; box.appendChild(t); } return t; };
+function showTip(box, html, x, y) {
+  const t = tip(box); t.innerHTML = html; t.hidden = false;
+  const w = box.clientWidth;
+  t.style.left = Math.max(0, Math.min(w - t.offsetWidth, x - t.offsetWidth / 2)) + 'px';
+  t.style.top = Math.max(0, y - t.offsetHeight - 10) + 'px';
+}
+const hideTip = (box) => { const t = box.querySelector('.tip'); if (t) t.hidden = true; };
+
+// Marco común: devuelve svg, escalas y área de dibujo
+function frame(box, height, yDomain, { left = 44, right = 12, top = 12, bottom = 28, ref } = {}) {
+  box.innerHTML = '';
+  const W = Math.max(280, box.clientWidth);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${height}`, width: W, height }, box);
+  const [y0, y1] = yDomain;
+  const ticks = niceTicks(y0, y1);
+  const lo = ticks[0], hi = ticks[ticks.length - 1];
+  const iw = W - left - right, ih = height - top - bottom;
+  const y = (v) => top + ih - ((v - lo) / (hi - lo)) * ih;
+  for (const t of ticks) {
+    svgEl('line', { x1: left, x2: W - right, y1: y(t), y2: y(t), class: 'gridl' }, svg);
+    svgEl('text', { x: left - 6, y: y(t), class: 'ax', 'text-anchor': 'end', 'dominant-baseline': 'central' }, svg).textContent = fmt0(t);
+  }
+  return { svg, W, iw, ih, left, top, bottom, y, lo, hi, base: y(lo) };
+}
+function refLine(f, value, label) {
+  svgEl('line', { x1: f.left, x2: f.left + f.iw, y1: f.y(value), y2: f.y(value), class: 'refl' }, f.svg);
+  if (!label) return;
+  svgEl('text', { x: f.left + f.iw, y: f.y(value) - 5, class: 'reflabel', 'text-anchor': 'end' }, f.svg).textContent = label;
+}
+
+function lineChart(box, { xs, series, ref, refLabel, onPick, tipFor }) {
+  const vals = series.flatMap((s) => s.values.filter((v) => v != null)).concat([ref]);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.12 || 5;
+  const f = frame(box, 230, [Math.max(0, lo - pad), hi + pad]);
+  const n = xs.length, band = f.iw / n;
+  const xAt = (i) => f.left + band * (i + 0.5);
+  xs.forEach((x, i) => {
+    if (x.cur) svgEl('rect', { x: f.left + band * i, y: f.top, width: band, height: f.base - f.top, class: 'cur-band' }, f.svg);
+  });
+  refLine(f, ref, refLabel);
+  const every = band < 22 ? 2 : 1;
+  xs.forEach((x, i) => { if (i % every === 0 || x.cur) svgEl('text', { x: xAt(i), y: f.base + 16, class: 'ax', 'text-anchor': 'middle', style: x.cur ? 'font-weight:700;fill:var(--ink)' : '' }, f.svg).textContent = x.label; });
+  for (const s of series) {
+    let d = '';
+    s.values.forEach((v, i) => { if (v != null) d += `${d ? 'L' : 'M'}${xAt(i)} ${f.y(v)}`; });
+    svgEl('path', { d, fill: 'none', style: `stroke:${s.color}`, 'stroke-width': s.dash ? 2 : 2.5, 'stroke-dasharray': s.dash || '', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, f.svg);
+    s.values.forEach((v, i) => {
+      if (v == null) return;
+      if (s.marker === 'diamond') svgEl('rect', { x: xAt(i) - 4, y: f.y(v) - 4, width: 8, height: 8, transform: `rotate(45 ${xAt(i)} ${f.y(v)})`, style: `fill:var(--surface);stroke:${s.color}`, 'stroke-width': 2 }, f.svg);
+      else svgEl('circle', { cx: xAt(i), cy: f.y(v), r: 4, style: `fill:${s.color};stroke:var(--surface)`, 'stroke-width': 2 }, f.svg);
+    });
+  }
+  xs.forEach((x, i) => {
+    const r = svgEl('rect', { x: f.left + band * i, y: f.top, width: band, height: f.base - f.top, class: 'hit' }, f.svg);
+    r.addEventListener('pointerenter', () => showTip(box, tipFor(i), xAt(i), f.top + 40));
+    r.addEventListener('pointerleave', () => hideTip(box));
+    r.addEventListener('click', () => onPick(i));
+  });
+}
+
+function renderCharts() {
+  if (!last) return;
+  const { cur, sweep } = last;
+  const ok = sweep.filter((r) => r.ok);
+  const xs = sweep.map((r) => { const n = r.ok ? r.sum.nAc : r.nAc; return { label: String(n), n, cur: n === state.nAc }; });
+  const byX = (fn) => sweep.map((r) => (r.ok ? fn(r.sum) : null));
+  const pick = (i) => setNAc(xs[i].n);
+  const tipRow = (i, lines) => `<b>${xs[i].n} AC</b><br>${lines}`;
+  if (ok.length) {
+    legend($('lg-sw1'), [{ svg: SW.lineAp, label: 'AP media al año' }, { svg: SW.target, label: `Objetivo ${state.apTarget} h` }]);
+    lineChart($('ch-sw1'), {
+      xs, ref: state.apTarget, refLabel: `Objetivo ${state.apTarget} h`, onPick: pick,
+      series: [{ values: byX((s) => s.apMean), color: 'var(--ap)' }],
+      tipFor: (i) => (sweep[i].ok ? tipRow(i, `AP media: <b>${fmt1(sweep[i].sum.apMean)} h</b> (${signed(sweep[i].sum.apDelta)})`) : tipRow(i, 'No viable')),
+    });
+    legend($('lg-sw2'), [{ svg: SW.lineAc, label: 'AC media al mes' }, { svg: SW.lineAcDash, label: 'Peor AC-mes' }, { svg: SW.target, label: `Mínimo ${state.acMin} h` }]);
+    lineChart($('ch-sw2'), {
+      xs, ref: state.acMin, refLabel: '', onPick: pick,
+      series: [{ values: byX((s) => s.acMonthMean), color: 'var(--ac)' }, { values: byX((s) => s.worstAcMonth), color: 'var(--ac)', dash: '5 4', marker: 'diamond' }],
+      tipFor: (i) => (sweep[i].ok ? tipRow(i, `Media: <b>${fmt1(sweep[i].sum.acMonthMean)} h/mes</b><br>Peor AC-mes: <b>${fmt0(sweep[i].sum.worstAcMonth)} h</b><br>Meses-persona bajo mínimo: <b>${sweep[i].sum.below}</b>`) : tipRow(i, 'No viable')),
+    });
+  } else {
+    for (const id of ['ch-sw1', 'ch-sw2']) { $(id).innerHTML = '<p class="note">Sin datos: el grupo AP es demasiado pequeño.</p>'; $('lg-' + id.slice(3)).innerHTML = ''; }
+  }
+  if (!cur.ok) return;
+  const s = cur.sum;
+
+  // AC por mes: media apilada + mínimo
+  legend($('lg-m'), [{ svg: SW.ac, label: 'Guardia' }, { svg: SW.ref, label: 'Refuerzo' }, { svg: SW.diamond, label: 'AC con menos horas' }, { svg: SW.target, label: `Mínimo ${state.acMin} h` }]);
+  {
+    const box = $('ch-m');
+    const top = Math.max(state.acMin, ...s.monthMeanG.map((g, m) => g + s.monthMeanR[m]));
+    const f = frame(box, 260, [0, top * 1.08]);
+    hatchDefs(f.svg, 'h-m', 'var(--ref)');
+    const band = f.iw / 12, bw = Math.max(8, band * 0.62);
+    s.monthMeanG.forEach((g, m) => {
+      const r = s.monthMeanR[m], x = f.left + band * m + (band - bw) / 2;
+      const yg = f.y(g), yt = f.y(g + r);
+      if (g > 0) svgEl('path', { d: `M${x} ${f.base}V${yg + (r > 0 ? 0 : 4)}${r > 0 ? '' : `a4 4 0 0 1 4 -4h${bw - 8}a4 4 0 0 1 4 4`}H${x + bw}V${f.base}Z`, style: 'fill:var(--ac)' }, f.svg);
+      if (r > 0) svgEl('path', { d: `M${x} ${yg - 2}V${yt + 4}a4 4 0 0 1 4 -4h${bw - 8}a4 4 0 0 1 4 4V${yg - 2}Z`, fill: 'url(#h-m)' }, f.svg);
+      svgEl('text', { x: x + bw / 2, y: f.base + 16, class: 'ax', 'text-anchor': 'middle' }, f.svg).textContent = MONTHS[m];
+      const mm = s.monthMin[m];
+      svgEl('rect', { x: x + bw / 2 - 5, y: f.y(mm) - 5, width: 10, height: 10, transform: `rotate(45 ${x + bw / 2} ${f.y(mm)})`, style: 'fill:var(--ink);stroke:var(--surface)', 'stroke-width': 2 }, f.svg);
+      const hit = svgEl('rect', { x: f.left + band * m, y: f.top, width: band, height: f.base - f.top, class: 'hit' }, f.svg);
+      hit.style.cursor = 'default';
+      hit.addEventListener('pointerenter', () => showTip(box, `<b>${cap(MONTHS_LONG[m])}</b><br>Guardia: <b>${fmt1(g)} h</b><br>Refuerzo: <b>${fmt1(r)} h</b><br>Total medio: <b>${fmt1(g + r)} h</b><br>AC ${s.monthMinWho[m] + 1} (menos): <b>${fmt0(mm)} h</b>`, x + bw / 2, yt));
+      hit.addEventListener('pointerleave', () => hideTip(box));
+    });
+    refLine(f, state.acMin, '');
+  }
+
+  // AP por profesional
+  legend($('lg-p'), [{ svg: SW.ap, label: 'Guardia' }, { svg: SW.ref, label: 'Refuerzo' }, { svg: SW.target, label: `Objetivo ${state.apTarget} h` }]);
+  {
+    const box = $('ch-p'), res = last.cur.res;
+    const order = res.apG.map((g, j) => j).sort((a, b) => res.apG[a] + res.apR[a] - (res.apG[b] + res.apR[b]));
+    const top = Math.max(state.apTarget, s.apMax);
+    const f = frame(box, 260, [0, top * 1.08], { bottom: 30 });
+    hatchDefs(f.svg, 'h-p', 'var(--ref)');
+    const n = order.length, band = f.iw / n, gap = band > 8 ? 2 : band > 4 ? 1 : 0, bw = Math.max(1, band - gap);
+    order.forEach((j, k) => {
+      const g = res.apG[j], r = res.apR[j], x = f.left + band * k + gap / 2;
+      const yg = f.y(g), yt = f.y(g + r);
+      svgEl('rect', { x, y: yg, width: bw, height: Math.max(0, f.base - yg), style: 'fill:var(--ap)' }, f.svg);
+      if (r > 0) svgEl('rect', { x, y: yt, width: bw, height: Math.max(0, yg - yt - (g > 0 ? 1.5 : 0)), fill: 'url(#h-p)' }, f.svg);
+      if (band >= 14) svgEl('text', { x: x + bw / 2, y: f.base + 14, class: 'ax', 'text-anchor': 'middle', style: 'font-size:10px' }, f.svg).textContent = j + 1;
+      const hit = svgEl('rect', { x: f.left + band * k, y: f.top, width: band, height: f.base - f.top, class: 'hit' }, f.svg);
+      hit.style.cursor = 'default';
+      hit.addEventListener('pointerenter', () => showTip(box, `<b>AP ${j + 1}</b><br>Guardia: <b>${fmt0(g)} h</b><br>Refuerzo: <b>${fmt0(r)} h</b><br>Total: <b>${fmt0(g + r)} h</b> (${signed(g + r - state.apTarget)})`, x + bw / 2, yt));
+      hit.addEventListener('pointerleave', () => hideTip(box));
+    });
+    svgEl('text', { x: f.left + f.iw / 2, y: f.base + (band >= 14 ? 28 : 18), class: 'axl', 'text-anchor': 'middle' }, f.svg).textContent = `${n} AP, de menos a más horas`;
+    refLine(f, state.apTarget, '');
+  }
+}
+
+buildStaticControls();
+wire();
+syncControls();
+recompute();
+</script>
