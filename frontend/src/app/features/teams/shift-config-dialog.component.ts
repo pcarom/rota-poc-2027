@@ -29,7 +29,7 @@ const refuerzoHours = (range: ShiftRange): number => hourOf(range.end) - hourOf(
       <form class="dialog" role="dialog" aria-modal="true" (submit)="onSubmit($event)">
         <h3 class="dialog-title">{{ title() }}</h3>
         <p class="dialog-hint">
-          Se aplica a los cuadrantes de 2027 en adelante al generarlos. Los cuadrantes ya generados no cambian hasta que se regeneran.
+          Se aplica a los cuadrantes del periodo 2027-2028 en adelante al generarlos. Los cuadrantes ya generados no cambian hasta que se regeneran.
         </p>
         <table class="shift-table">
           <colgroup>

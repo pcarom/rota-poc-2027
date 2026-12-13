@@ -1,4 +1,5 @@
 import { Doctor, VacationRange } from '../models/doctor.model';
+import { periodBounds } from './period';
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DAY_MS = 86_400_000;
@@ -25,10 +26,9 @@ export function vacationDays(ranges: readonly VacationRange[]): Set<string> {
   return days;
 }
 
-/** Días de vacaciones (ISO) que caen dentro del año indicado. */
-export function vacationDaysInYear(ranges: readonly VacationRange[], year: number): Set<string> {
-  const first = `${year}-01-01`;
-  const last = `${year}-12-31`;
+/** Días de vacaciones (ISO) que caen dentro del periodo que empieza en `year` (febrero a enero). */
+export function vacationDaysInPeriod(ranges: readonly VacationRange[], year: number): Set<string> {
+  const { start: first, end: last } = periodBounds(year);
   const days = new Set<string>();
   for (const range of ranges) {
     const start = range.start < first ? first : range.start;

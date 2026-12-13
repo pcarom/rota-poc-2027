@@ -173,7 +173,7 @@ export class TeamSelectorComponent {
   protected readonly canDelete = computed(() => this.teamsService.teams().length > 1);
   protected readonly deleteMessage = computed(
     () =>
-      `Se borrará el equipo «${this.selected()?.name ?? ''}» con su lista de profesionales y todos sus cuadrantes, de todos los años. Esta acción no se puede deshacer. ¿Desea continuar?`,
+      `Se borrará el equipo «${this.selected()?.name ?? ''}» con su lista de profesionales y todos sus cuadrantes, de todos los periodos. Esta acción no se puede deshacer. ¿Desea continuar?`,
   );
 
   protected readonly newTeamHint =

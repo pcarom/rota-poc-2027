@@ -5,7 +5,8 @@ import { moveItemInArray } from '@angular/cdk/drag-drop';
 import { Doctor, RotaType, VacationRange } from '../models/doctor.model';
 import { Team } from '../models/team.model';
 import { TeamsService } from './teams.service';
-import { daysBetween, daysToRanges, vacationDays, vacationDaysInYear } from '../utils/vacations';
+import { isInPeriod } from '../utils/period';
+import { daysBetween, daysToRanges, vacationDays, vacationDaysInPeriod } from '../utils/vacations';
 
 /** Lista inicial con la que empieza un equipo sin médicos (también el «Equipo principal»). */
 const SEED_DOCTORS_URL = 'assets/doctors.json';
@@ -83,17 +84,17 @@ export class DoctorPoolService {
   }
 
   /**
-   * Guarda las vacaciones del profesional en el año indicado. Los periodos de otros años
-   * se conservan; los que cruzan el límite del año se recortan al lado que queda fuera.
+   * Guarda las vacaciones del profesional en el periodo que empieza en `year` (febrero a enero).
+   * Los días fuera del periodo se conservan; los periodos que cruzan su límite se recortan al lado que queda fuera.
    */
-  setVacations(doctorId: string, rangesInYear: VacationRange[], year: number): Observable<Team> {
+  setVacations(doctorId: string, rangesInPeriod: VacationRange[], year: number): Observable<Team> {
     const target = this.doctors().find((d) => d.id === doctorId);
     if (!target) {
       throw new Error(`No existe el profesional ${doctorId}`);
     }
-    const days = vacationDaysInYear(rangesInYear, year);
+    const days = vacationDaysInPeriod(rangesInPeriod, year);
     for (const day of vacationDays(target.vacations ?? [])) {
-      if (!day.startsWith(`${year}-`)) days.add(day);
+      if (!isInPeriod(day, year)) days.add(day);
     }
     return this.saveVacations(new Map([[doctorId, daysToRanges(days)]]));
   }

@@ -6,6 +6,11 @@ import { App } from './app';
 import { RotaResponse } from './core/models/rota.model';
 import { Doctor } from './core/models/doctor.model';
 import { NotificationService } from './core/services/notification.service';
+import { periodLabel, periodOf, todayIso } from './core/utils/period';
+
+const TODAY = todayIso();
+/** Periodo (año de inicio) que la aplicación muestra al arrancar: el de hoy. */
+const currentPeriod = periodOf(TODAY);
 
 const mockDoctors: Doctor[] = [
   { id: 'doc-001', name: 'Dr. Garcia', department: 'Medicina General', rota_type: 'AC' },
@@ -102,6 +107,8 @@ describe('App', () => {
     doctors?: Doctor[];
     rotas?: RotaResponse[] | null;
     holidays?: unknown[];
+    /** Festivos del año natural siguiente al del periodo (enero de Y+1) */
+    holidaysNext?: unknown[];
   }) {
     const city = options?.city ?? 'Madrid';
     const doctors = options?.doctors ?? mockDoctors;
@@ -116,7 +123,7 @@ describe('App', () => {
     const configReq = httpTesting.expectOne('/api/v1/config');
     configReq.flush({ city });
 
-    const currentYear = new Date().getFullYear();
+    const currentYear = currentPeriod;
     const rotaReq = httpTesting.expectOne(`/api/v1/rota/${currentYear}?team_id=1`);
     if (rotaStatus === 200 && rotas) {
       rotaReq.flush(rotas);
@@ -126,25 +133,34 @@ describe('App', () => {
 
     const holidaysReq = httpTesting.expectOne(`/api/v1/holidays/${currentYear}`);
     holidaysReq.flush({ year: currentYear, city, holidays: options?.holidays ?? [] });
+    const nextHolidaysReq = httpTesting.expectOne(`/api/v1/holidays/${currentYear + 1}`);
+    nextHolidaysReq.flush({ year: currentYear + 1, city, holidays: options?.holidaysNext ?? [] });
   }
 
   it('carga los festivos especiales de sanidad aparte de los manuales', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    const year = new Date().getFullYear();
+    const year = currentPeriod;
     flushInitRequests({
       rotaStatus: 404,
       holidays: [
         { id: 1, year, city: 'Madrid', date: `${year}-12-24`, name: 'Nochebuena', source: 'api', special: true },
         { id: 2, year, city: 'Madrid', date: `${year}-03-16`, name: 'Festivo Manual', source: 'manual', special: false },
+        // Enero de Y pertenece al periodo anterior: no se muestra.
+        { id: 3, year, city: 'Madrid', date: `${year}-01-06`, name: 'Reyes', source: 'api', special: true },
+      ],
+      holidaysNext: [
+        { id: 4, year: year + 1, city: 'Madrid', date: `${year + 1}-01-06`, name: 'Reyes', source: 'api', special: true },
+        // Febrero de Y+1 pertenece al periodo siguiente: no se muestra.
+        { id: 5, year: year + 1, city: 'Madrid', date: `${year + 1}-02-10`, name: 'Festivo Manual', source: 'manual', special: false },
       ],
     });
     fixture.detectChanges();
 
     const app = fixture.componentInstance;
-    expect([...app.specialHolidayDates()]).toEqual([`${year}-12-24`]);
+    expect([...app.specialHolidayDates()].sort()).toEqual([`${year}-12-24`, `${year + 1}-01-06`]);
     expect([...app.manualHolidayDates()]).toEqual([`${year}-03-16`]);
-    expect([...app.allHolidayDates()].sort()).toEqual([`${year}-03-16`, `${year}-12-24`]);
+    expect([...app.allHolidayDates()].sort()).toEqual([`${year}-03-16`, `${year}-12-24`, `${year + 1}-01-06`]);
   });
 
   it('should create the app', () => {
@@ -246,7 +262,7 @@ describe('App', () => {
     const confirmDialog = fixture.nativeElement.querySelector('.confirm-dialog-backdrop');
     expect(confirmDialog).toBeTruthy();
     expect(confirmDialog.textContent).toContain(
-      `Los cuadrantes AC y AP actuales de ${new Date().getFullYear()} del equipo «Equipo principal» se sustituirán por unos nuevos.`,
+      `Los cuadrantes AC y AP actuales del periodo ${periodLabel(currentPeriod)} del equipo «Equipo principal» se sustituirán por unos nuevos.`,
     );
 
     const confirmBtn = confirmDialog.querySelector('.btn-confirm');
@@ -262,27 +278,112 @@ describe('App', () => {
     expect(dialogAfter).toBeFalsy();
   });
 
-  it('should reload rotas when year changes', () => {
-    const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
-    flushInitRequests({ rotaStatus: 200, rotas: [mockAcRotaResponse] });
-    fixture.detectChanges();
+  describe('selector de periodo', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-    const yearInput: HTMLInputElement = fixture.nativeElement.querySelector('.year-input');
-    yearInput.value = '2025';
-    yearInput.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    it('se llama «Periodo:» y por defecto muestra el periodo de hoy con la etiqueta «Y-Y+1»', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushInitRequests({ rotaStatus: 200, rotas: [mockAcRotaResponse] });
+      fixture.detectChanges();
 
-    const rotaReq = httpTesting.expectOne('/api/v1/rota/2025?team_id=1');
-    expect(rotaReq.request.method).toBe('GET');
-    rotaReq.flush({ detail: 'Not found' }, { status: 404, statusText: 'Not Found' });
+      expect(fixture.nativeElement.querySelector('.year-label').textContent.trim()).toBe('Periodo:');
+      const select: HTMLSelectElement = fixture.nativeElement.querySelector('select.year-input');
+      expect(select.selectedOptions[0].textContent!.trim()).toBe(periodLabel(currentPeriod));
+      expect(select.value).toBe(String(currentPeriod));
+    });
 
-    const holidaysReq = httpTesting.expectOne('/api/v1/holidays/2025');
-    holidaysReq.flush({ year: 2025, city: 'Madrid', holidays: [] });
-    fixture.detectChanges();
+    it('el 31 de enero arranca en el periodo anterior y el 1 de febrero en el del año', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2028, 0, 31, 12));
+      let fixture = TestBed.createComponent(App);
+      expect(fixture.componentInstance['selectedYear']()).toBe(2027);
+      fixture.destroy();
 
-    expect(fixture.componentInstance['hasAcRota']()).toBe(false);
-    expect(fixture.componentInstance['acSchedule']()).toEqual([]);
+      vi.setSystemTime(new Date(2028, 1, 1, 12));
+      fixture = TestBed.createComponent(App);
+      expect(fixture.componentInstance['selectedYear']()).toBe(2028);
+    });
+
+    it('al cambiar de periodo recarga los cuadrantes y los festivos de los dos años naturales', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushInitRequests({ rotaStatus: 200, rotas: [mockAcRotaResponse] });
+      fixture.detectChanges();
+
+      const select: HTMLSelectElement = fixture.nativeElement.querySelector('select.year-input');
+      select.value = '2025';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      const rotaReq = httpTesting.expectOne('/api/v1/rota/2025?team_id=1');
+      expect(rotaReq.request.method).toBe('GET');
+      rotaReq.flush({ detail: 'Not found' }, { status: 404, statusText: 'Not Found' });
+
+      httpTesting.expectOne('/api/v1/holidays/2025').flush({ year: 2025, city: 'Madrid', holidays: [] });
+      httpTesting.expectOne('/api/v1/holidays/2026').flush({ year: 2026, city: 'Madrid', holidays: [] });
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance['hasAcRota']()).toBe(false);
+      expect(fixture.componentInstance['acSchedule']()).toEqual([]);
+      expect(fixture.componentInstance['selectedYear']()).toBe(2025);
+    });
+
+    it('el calendario va de febrero de Y a enero de Y+1', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2020, 5, 15));
+      const fixture = TestBed.createComponent(App);
+      fixture.componentInstance['selectedYear'].set(2027);
+      fixture.detectChanges();
+      httpTesting.expectOne('/api/v1/teams').flush([
+        { id: 1, name: 'Equipo principal', doctors: mockDoctors, shift_config: defaultShiftConfig() },
+      ]);
+      httpTesting.expectOne('/api/v1/config').flush({ city: 'Madrid' });
+      httpTesting.expectOne('/api/v1/rota/2027?team_id=1').flush([]);
+      httpTesting.expectOne('/api/v1/holidays/2027').flush({ year: 2027, city: 'Madrid', holidays: [] });
+      httpTesting.expectOne('/api/v1/holidays/2028').flush({ year: 2028, city: 'Madrid', holidays: [] });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.month-label').textContent.trim()).toBe('Febrero 2027');
+      expect(fixture.nativeElement.querySelector('.nav-btn').disabled).toBe(true);
+    });
+  });
+
+  describe('festivos manuales por año natural', () => {
+    it('marcar y desmarcar un día de enero de Y+1 llaman a /holidays/Y+1', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushInitRequests({ rotaStatus: 404 });
+      fixture.detectChanges();
+      const app = fixture.componentInstance;
+      const next = currentPeriod + 1;
+      const date = `${next}-01-20`;
+      const holiday = { id: 9, year: next, city: 'Madrid', date, name: 'Festivo Manual', source: 'manual', special: false };
+
+      app.onContextMenuAction({ action: 'mark', date });
+      const mark = httpTesting.expectOne(`/api/v1/holidays/${next}`);
+      expect(mark.request.method).toBe('POST');
+      mark.flush({ year: next, city: 'Madrid', holidays: [holiday] });
+      expect(app.manualHolidayDates().has(date)).toBe(true);
+
+      app.onContextMenuAction({ action: 'unmark', date });
+      const unmark = httpTesting.expectOne(`/api/v1/holidays/${next}/${date}`);
+      expect(unmark.request.method).toBe('DELETE');
+      unmark.flush({ year: next, city: 'Madrid', holidays: [] });
+      expect(app.manualHolidayDates().has(date)).toBe(false);
+    });
+
+    it('marcar un día de diciembre de Y llama a /holidays/Y', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushInitRequests({ rotaStatus: 404 });
+      fixture.detectChanges();
+
+      fixture.componentInstance.onContextMenuAction({ action: 'mark', date: `${currentPeriod}-12-10` });
+      expect(httpTesting.expectOne(`/api/v1/holidays/${currentPeriod}`).request.method).toBe('POST');
+    });
   });
 
   it('should show loading spinner during rota generation', () => {
@@ -477,7 +578,7 @@ describe('App', () => {
       const dialog: HTMLElement = fixture.nativeElement.querySelector('.confirm-dialog-backdrop');
       expect(dialog.querySelector('.confirm-title')?.textContent).toBe('Borrar cuadrantes');
       expect(dialog.textContent).toContain(
-        `Se borrarán los cuadrantes AC y AP de ${new Date().getFullYear()}`,
+        `Se borrarán los cuadrantes AC y AP del periodo ${periodLabel(currentPeriod)} del equipo «Equipo principal»`,
       );
       expect(dialog.querySelector('.btn-confirm')?.textContent?.trim()).toBe('Borrar');
 
@@ -494,7 +595,7 @@ describe('App', () => {
       fixture.nativeElement.querySelector('.confirm-dialog-backdrop .btn-confirm').click();
       fixture.detectChanges();
 
-      const year = new Date().getFullYear();
+      const year = currentPeriod;
       const req = httpTesting.expectOne(`/api/v1/rota/${year}?team_id=1`);
       expect(req.request.method).toBe('DELETE');
       req.flush(null, { status: 204, statusText: 'No Content' });
@@ -509,7 +610,7 @@ describe('App', () => {
       expect(resetButton(fixture).disabled).toBe(true);
       expect(fixture.nativeElement.querySelector('.btn-generate').textContent).toContain('Generar cuadrante');
       const success = notificationService.notifications().find((n) => n.type === 'success');
-      expect(success?.message).toBe(`Cuadrantes AC y AP de ${year} del equipo «Equipo principal» borrados`);
+      expect(success?.message).toBe(`Cuadrantes AC y AP del periodo ${periodLabel(year)} del equipo «Equipo principal» borrados`);
     });
 
     it('muestra el mensaje del backend si el borrado falla y conserva los cuadrantes', () => {
@@ -519,11 +620,11 @@ describe('App', () => {
       fixture.nativeElement.querySelector('.confirm-dialog-backdrop .btn-confirm').click();
       fixture.detectChanges();
 
-      const year = new Date().getFullYear();
+      const year = currentPeriod;
       httpTesting
         .expectOne(`/api/v1/rota/${year}?team_id=1`)
         .flush(
-          { statusCode: 404, message: `No se ha encontrado ningún cuadrante para el año ${year}` },
+          { statusCode: 404, message: `No se ha encontrado ningún cuadrante para el periodo ${periodLabel(year)}` },
           { status: 404, statusText: 'Not Found' },
         );
       fixture.detectChanges();
@@ -531,7 +632,7 @@ describe('App', () => {
       expect(fixture.componentInstance['hasData']()).toBe(true);
       const error = notificationService.notifications().find((n) => n.type === 'error');
       expect(error?.message).toBe(
-        `No se han podido borrar los cuadrantes: No se ha encontrado ningún cuadrante para el año ${year}`,
+        `No se han podido borrar los cuadrantes: No se ha encontrado ningún cuadrante para el periodo ${periodLabel(year)}`,
       );
     });
   });
@@ -615,14 +716,14 @@ describe('App', () => {
       fixture.detectChanges();
       expect(exportButton(fixture).disabled).toBe(true);
 
-      const year = new Date().getFullYear();
+      const year = currentPeriod;
       const req = httpTesting.expectOne(`/api/v1/rota/${year}/export?team_id=1`);
       expect(req.request.responseType).toBe('blob');
       req.flush(new Blob(['xlsx']));
       fixture.detectChanges();
 
       expect(createObjectURL).toHaveBeenCalledTimes(1);
-      expect(anchorDownloads).toEqual([`cuadrante-guardias-Equipo-principal-${year}.xlsx`]);
+      expect(anchorDownloads).toEqual([`cuadrante-guardias-Equipo-principal-${periodLabel(year)}.xlsx`]);
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:cuadrante');
       expect(exportButton(fixture).disabled).toBe(false);
     });
@@ -635,9 +736,9 @@ describe('App', () => {
       const notificationService = TestBed.inject(NotificationService);
 
       exportButton(fixture).click();
-      const year = new Date().getFullYear();
+      const year = currentPeriod;
       const body = JSON.stringify({
-        message: `No se ha encontrado ningún cuadrante para el año ${year}`,
+        message: `No se ha encontrado ningún cuadrante para el periodo ${periodLabel(year)}`,
       });
       httpTesting
         .expectOne(`/api/v1/rota/${year}/export?team_id=1`)
@@ -651,7 +752,7 @@ describe('App', () => {
       const [notification] = notificationService.notifications();
       expect(notification.type).toBe('error');
       expect(notification.message).toBe(
-        `No se ha podido exportar el cuadrante: No se ha encontrado ningún cuadrante para el año ${year}`,
+        `No se ha podido exportar el cuadrante: No se ha encontrado ningún cuadrante para el periodo ${periodLabel(year)}`,
       );
       expect(notification.message).not.toContain('Http failure');
       expect(createObjectURL).not.toHaveBeenCalled();
@@ -666,7 +767,7 @@ describe('App', () => {
       const notificationService = TestBed.inject(NotificationService);
 
       exportButton(fixture).click();
-      const year = new Date().getFullYear();
+      const year = currentPeriod;
       httpTesting
         .expectOne(`/api/v1/rota/${year}/export?team_id=1`)
         .flush(new Blob(['<html>Bad Gateway</html>']), {
@@ -970,7 +1071,7 @@ describe('App', () => {
   });
 
   describe('equipos', () => {
-    const currentYear = new Date().getFullYear();
+    const currentYear = currentPeriod;
 
     function setup() {
       const fixture = TestBed.createComponent(App);
@@ -1179,7 +1280,7 @@ describe('App', () => {
       fixture.detectChanges();
       const dialog: HTMLElement = fixture.nativeElement.querySelector('.confirm-dialog-backdrop');
       expect(dialog.textContent).toContain(
-        'Se borrará el equipo «Urgencias Norte» con su lista de profesionales y todos sus cuadrantes, de todos los años.',
+        'Se borrará el equipo «Urgencias Norte» con su lista de profesionales y todos sus cuadrantes, de todos los periodos.',
       );
       (dialog.querySelector('.btn-confirm') as HTMLButtonElement).click();
       httpTesting.expectOne('/api/v1/teams/2').flush(null, { status: 204, statusText: 'No Content' });
@@ -1191,7 +1292,7 @@ describe('App', () => {
     });
   });
   describe('vacaciones', () => {
-    const year = new Date().getFullYear();
+    const year = currentPeriod;
     const day = (mmdd: string) => `${year}-${mmdd}`;
     const acRota: RotaResponse = {
       ...mockAcRotaResponse,
@@ -1236,13 +1337,36 @@ describe('App', () => {
       fixture.detectChanges();
     };
 
-    it('el botón de la tarjeta abre la ficha del profesional con el año del calendario', () => {
+    it('el botón de la tarjeta abre la ficha del profesional con el periodo del calendario', () => {
       const { fixture, el } = setup();
       openFirstCard(fixture, el);
 
       const dialog = el.querySelector('app-vacations-dialog')!;
       expect(dialog.querySelector('.dialog-subtitle')?.textContent?.trim()).toBe('Dr. Garcia · AC · Medicina General');
       expect(dialog.querySelectorAll('button.day').length).toBe(year % 4 === 0 ? 366 : 365);
+    });
+
+    it('la ficha muestra de febrero de Y a enero de Y+1 y su texto vacío cita el periodo', () => {
+      const { fixture, el } = setup();
+      openFirstCard(fixture, el);
+
+      const dates = Array.from(el.querySelectorAll('app-vacations-dialog button.day')).map((d) => d.getAttribute('data-date'));
+      expect(dates[0]).toBe(`${year}-02-01`);
+      expect(dates[dates.length - 1]).toBe(`${year + 1}-01-31`);
+      expect(el.querySelector('app-vacations-dialog .periods-empty')?.textContent?.trim()).toBe(
+        `Sin vacaciones en el periodo ${periodLabel(year)}.`,
+      );
+    });
+
+    it('la insignia «N d» sólo cuenta los días del periodo mostrado', () => {
+      const doctors: Doctor[] = [
+        { ...mockDoctors[0], vacations: [{ start: `${year + 1}-01-30`, end: `${year + 1}-02-02` }, { start: `${year}-01-30`, end: `${year}-02-01` }] },
+        mockDoctors[1],
+        mockDoctors[2],
+      ];
+      const { el } = setup(doctors);
+
+      expect(el.querySelector('app-doctor-card .vacation-days')?.textContent?.trim()).toBe('3 d');
     });
 
     it('marca en la ficha los turnos del profesional con su etiqueta', () => {
@@ -1359,8 +1483,7 @@ describe('App', () => {
     });
 
     describe('ausentes en el calendario y vacaciones desde el día', () => {
-      const month = String(new Date().getMonth() + 1).padStart(2, '0');
-      const shown = (dd: string) => `${year}-${month}-${dd}`;
+      const shown = (dd: string) => `${TODAY.slice(0, 7)}-${dd}`;
       const onVacation: Doctor[] = [
         { ...mockDoctors[0], vacations: [{ start: shown('10'), end: shown('12') }] },
         { ...mockDoctors[1], vacations: [{ start: shown('11'), end: shown('11') }] },
@@ -1378,7 +1501,7 @@ describe('App', () => {
         fixture.detectChanges();
       }
 
-      it('muestra en cada día los ausentes por vacaciones del año mostrado', () => {
+      it('muestra en cada día los ausentes por vacaciones del periodo mostrado', () => {
         const { el } = setup(onVacation);
 
         expect(cellOf(el, '10').querySelector('.absent-line')?.textContent?.trim()).toBe('Ausentes: Dr. Garcia');

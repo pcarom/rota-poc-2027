@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { CdkDrag } from '@angular/cdk/drag-drop';
 import { Doctor } from '../../core/models/doctor.model';
-import { vacationDaysInYear } from '../../core/utils/vacations';
+import { vacationDaysInPeriod } from '../../core/utils/vacations';
 
 @Component({
   selector: 'app-doctor-card',
@@ -143,7 +143,7 @@ import { vacationDaysInYear } from '../../core/utils/vacations';
 })
 export class DoctorCardComponent {
   readonly doctor = input.required<Doctor>();
-  /** Año del calendario: la insignia cuenta los días de vacaciones de ese año */
+  /** Periodo del calendario (año en que empieza): la insignia cuenta los días de vacaciones de ese periodo */
   readonly year = input<number | null>(null);
   readonly conflict = input<boolean>(false);
 
@@ -151,6 +151,6 @@ export class DoctorCardComponent {
 
   protected readonly vacationDays = computed(() => {
     const year = this.year();
-    return year === null ? 0 : vacationDaysInYear(this.doctor().vacations ?? [], year).size;
+    return year === null ? 0 : vacationDaysInPeriod(this.doctor().vacations ?? [], year).size;
   });
 }

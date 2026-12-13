@@ -21,7 +21,7 @@ export class RotaService {
     return this.http.get(`/api/v1/rota/${year}/export`, { params: { team_id: teamId }, responseType: 'blob' });
   }
 
-  /** Genera de una vez los cuadrantes AC y AP del año; devuelve [AC, AP]. */
+  /** Genera de una vez los cuadrantes AC y AP del periodo (`year` = año de inicio); devuelve [AC, AP]. */
   generateRotas(teamId: number, year: number, acPool: Doctor[], apPool: Doctor[],
   ): Observable<RotaResponse[]> {
     const toInput = (doctor: Doctor) => ({
@@ -38,7 +38,7 @@ export class RotaService {
     return this.http.post<RotaResponse[]>('/api/v1/rota/generate', request);
   }
 
-  /** Borra los cuadrantes AC y AP del año; los festivos se conservan. */
+  /** Borra los cuadrantes AC y AP del periodo; los festivos se conservan. */
   deleteRotas(teamId: number, year: number): Observable<void> {
     return this.http.delete<void>(`/api/v1/rota/${year}`, { params: { team_id: teamId } });
   }

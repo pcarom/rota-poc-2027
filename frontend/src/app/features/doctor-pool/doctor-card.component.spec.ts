@@ -51,10 +51,10 @@ describe('DoctorCardComponent', () => {
       expect(button().getAttribute('title')).toBe('Vacaciones de Dr. Garcia');
     });
 
-    it('no muestra la insignia sin vacaciones en el año mostrado', () => {
+    it('no muestra la insignia sin vacaciones en el periodo mostrado', () => {
       fixture.componentRef.setInput('doctor', {
         ...mockDoctor,
-        vacations: [{ start: '2025-08-01', end: '2025-08-10' }],
+        vacations: [{ start: '2026-01-10', end: '2026-01-20' }],
       });
       fixture.componentRef.setInput('year', 2026);
       fixture.detectChanges();
@@ -62,18 +62,19 @@ describe('DoctorCardComponent', () => {
       expect(fixture.nativeElement.querySelector('.vacation-days')).toBeNull();
     });
 
-    it('muestra «N d» con los días de vacaciones del año mostrado', () => {
+    it('muestra «N d» con los días de vacaciones del periodo mostrado', () => {
       fixture.componentRef.setInput('doctor', {
         ...mockDoctor,
         vacations: [
           { start: '2026-08-03', end: '2026-08-07' },
-          { start: '2026-12-30', end: '2027-01-02' },
+          { start: '2027-01-30', end: '2027-02-02' },
+          { start: '2026-01-29', end: '2026-02-01' },
         ],
       });
       fixture.componentRef.setInput('year', 2026);
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.querySelector('.vacation-days').textContent.trim()).toBe('7 d');
+      expect(fixture.nativeElement.querySelector('.vacation-days').textContent.trim()).toBe('8 d');
     });
 
     it('marca el conflicto sólo cuando se indica', () => {

@@ -4,31 +4,36 @@ import {
   formatShortDate,
   isOnVacation,
   mergeUploadedVacations,
-  vacationDaysInYear,
+  vacationDaysInPeriod,
 } from './vacations';
 import { Doctor } from '../models/doctor.model';
 
 describe('vacations utils', () => {
-  describe('vacationDaysInYear', () => {
-    it('expande los periodos del año en fechas ISO, ambos extremos incluidos', () => {
-      const days = vacationDaysInYear([{ start: '2026-08-01', end: '2026-08-03' }], 2026);
+  describe('vacationDaysInPeriod', () => {
+    it('expande los periodos del periodo en fechas ISO, ambos extremos incluidos', () => {
+      const days = vacationDaysInPeriod([{ start: '2026-08-01', end: '2026-08-03' }], 2026);
       expect([...days]).toEqual(['2026-08-01', '2026-08-02', '2026-08-03']);
     });
 
-    it('recorta los periodos que cruzan el año y descarta los de otros años', () => {
-      const days = vacationDaysInYear(
+    it('recorta los periodos que cruzan los límites del periodo y descarta los de fuera', () => {
+      const days = vacationDaysInPeriod(
         [
-          { start: '2025-12-30', end: '2026-01-02' },
-          { start: '2026-12-30', end: '2027-01-02' },
+          { start: '2026-01-30', end: '2026-02-02' },
+          { start: '2027-01-30', end: '2027-02-02' },
           { start: '2025-03-01', end: '2025-03-05' },
         ],
         2026,
       );
-      expect([...days].sort()).toEqual(['2026-01-01', '2026-01-02', '2026-12-30', '2026-12-31']);
+      expect([...days].sort()).toEqual(['2026-02-01', '2026-02-02', '2027-01-30', '2027-01-31']);
+    });
+
+    it('incluye enero del año siguiente y excluye enero del año de inicio', () => {
+      const days = vacationDaysInPeriod([{ start: '2026-12-31', end: '2027-01-02' }, { start: '2026-01-05', end: '2026-01-06' }], 2026);
+      expect([...days]).toEqual(['2026-12-31', '2027-01-01', '2027-01-02']);
     });
 
     it('sin periodos devuelve un conjunto vacío', () => {
-      expect(vacationDaysInYear([], 2026).size).toBe(0);
+      expect(vacationDaysInPeriod([], 2026).size).toBe(0);
     });
   });
 

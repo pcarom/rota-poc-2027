@@ -45,19 +45,30 @@ describe('VacationsDialogComponent', () => {
     );
   });
 
-  it('dibuja los 12 meses del año con sus nombres en español y empieza la semana en lunes', () => {
+  it('dibuja los 12 meses del periodo, de febrero a enero, con sus nombres en español y empieza la semana en lunes', () => {
     setup();
     const names = Array.from(element.querySelectorAll('.month-name')).map((n) => n.textContent!.trim());
     expect(names).toEqual([
-      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+      'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio',
+      'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre', 'Enero',
     ]);
     expect(Array.from(element.querySelectorAll('.mini-month')[0].querySelectorAll('.weekday')).map((w) => w.textContent!.trim()))
       .toEqual(['L', 'M', 'X', 'J', 'V', 'S', 'D']);
     expect(element.querySelectorAll('button.day').length).toBe(365);
-    // El 1 de enero de 2026 es jueves: tres huecos antes.
-    const firstCells = Array.from(element.querySelectorAll('.mini-month')[0].querySelectorAll('.cells > *')).slice(7, 11);
-    expect(firstCells.map((c) => c.classList.contains('blank'))).toEqual([true, true, true, false]);
+    // El 1 de febrero de 2026 es domingo: seis huecos antes.
+    const firstCells = Array.from(element.querySelectorAll('.mini-month')[0].querySelectorAll('.cells > *')).slice(7, 14);
+    expect(firstCells.map((c) => c.classList.contains('blank'))).toEqual([true, true, true, true, true, true, false]);
+  });
+
+  it('empieza el 1 de febrero de Y y acaba el 31 de enero de Y+1', () => {
+    setup();
+    const dates = Array.from(element.querySelectorAll('button.day')).map((d) => d.getAttribute('data-date')!);
+    expect(dates[0]).toBe('2026-02-01');
+    expect(dates[dates.length - 1]).toBe('2027-01-31');
+    expect(dates).not.toContain('2026-01-31');
+    expect(dates).not.toContain('2027-02-01');
+    const lastMonth = element.querySelectorAll('.mini-month')[11];
+    expect(lastMonth.querySelector('.day[data-date="2027-01-01"]')).not.toBeNull();
   });
 
   it('marca los fines de semana y los días con turno asignado', () => {
@@ -69,10 +80,12 @@ describe('VacationsDialogComponent', () => {
     expect(day('2026-08-06').classList).not.toContain('assigned');
   });
 
-  it('parte de las vacaciones recibidas y sólo pinta las del año', () => {
-    setup({ vacations: [{ start: '2025-12-30', end: '2026-01-02' }] });
-    expect(selected()).toEqual(['2026-01-01', '2026-01-02']);
-    expect(periods()).toEqual(['1–2 ene · 2 días']);
+  it('parte de las vacaciones recibidas y sólo pinta las del periodo', () => {
+    setup({ vacations: [{ start: '2026-12-30', end: '2027-02-02' }, { start: '2026-01-05', end: '2026-01-07' }] });
+    expect(selected()).toContain('2027-01-31');
+    expect(selected()).not.toContain('2027-02-01');
+    expect(selected()).not.toContain('2026-01-05');
+    expect(periods()).toEqual(['30 dic – 31 ene · 33 días']);
   });
 
   it('un clic marca un día y otro clic lo desmarca', () => {
@@ -125,9 +138,9 @@ describe('VacationsDialogComponent', () => {
     expect(selected()).toEqual(['2026-12-24']);
   });
 
-  it('sin vacaciones muestra «Sin vacaciones en 2026.»', () => {
+  it('sin vacaciones muestra «Sin vacaciones en el periodo 2026-2027.»', () => {
     setup();
-    expect(element.querySelector('.periods-empty')?.textContent?.trim()).toBe('Sin vacaciones en 2026.');
+    expect(element.querySelector('.periods-empty')?.textContent?.trim()).toBe('Sin vacaciones en el periodo 2026-2027.');
   });
 
   describe('aviso de conflicto', () => {
@@ -158,13 +171,14 @@ describe('VacationsDialogComponent', () => {
     });
   });
 
-  it('Guardar emite sólo los periodos del año y Cancelar no emite nada', () => {
-    setup({ vacations: [{ start: '2025-12-28', end: '2026-01-03' }, { start: '2027-02-01', end: '2027-02-02' }] });
+  it('Guardar emite sólo los periodos del periodo mostrado y Cancelar no emite nada', () => {
+    setup({ vacations: [{ start: '2026-01-29', end: '2026-02-03' }, { start: '2027-01-30', end: '2027-02-02' }] });
     click('2026-08-05');
     save();
     expect(saved).toEqual([[
-      { start: '2026-01-01', end: '2026-01-03' },
+      { start: '2026-02-01', end: '2026-02-03' },
       { start: '2026-08-05', end: '2026-08-05' },
+      { start: '2027-01-30', end: '2027-01-31' },
     ]]);
   });
 
