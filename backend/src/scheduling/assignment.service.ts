@@ -8,11 +8,7 @@ import {
 import { InfeasiblePoolError } from './errors';
 import { SATURDAY_WEEKDAY, refuerzoShiftDetails, usesShifts2027 } from './shifts';
 import { calculateStats } from './stats.service';
-import {
-  AssignmentStrategyId,
-  DEFAULT_ASSIGNMENT_STRATEGY,
-  getAssignmentStrategy,
-} from './strategies';
+import { assignSingleWheel } from './single-wheel';
 import {
   DayAssignment,
   DayInfo,
@@ -88,7 +84,6 @@ interface AssignedRota {
   year: number;
   rotaType: RotaType;
   pool: DoctorInput[];
-  strategy: AssignmentStrategyId;
   schedule: DayAssignment[];
   /** Médicos que trabajaron el 31 de diciembre anterior (continuidad); vacío sin ella */
   restingOnFirstDay: string[];
@@ -107,7 +102,6 @@ function assignRota(
   pool: DoctorInput[],
   dayClassifications: DayInfo[],
   dayBeforeYear: DayInfo | undefined,
-  strategyId: AssignmentStrategyId,
   reservedRefuerzosByDay: number[] = [],
   previous?: PreviousYearRota,
   previousDays: DayInfo[] = [],
@@ -135,12 +129,12 @@ function assignRota(
     );
   }
 
-  // La estrategia recibe el grupo tal como llega; el año anterior sólo decide dónde
+  // La asignación recibe el grupo tal como llega; el año anterior sólo decide dónde
   // arranca cada rueda.
   const continuation = previous
     ? buildWheelContinuation(rotaType, previous, previousDays, pool)
     : undefined;
-  const assigned = getAssignmentStrategy(strategyId).assign({
+  const assigned = assignSingleWheel({
     pool,
     days: dayClassifications,
     requiredByDay,
@@ -173,7 +167,6 @@ function assignRota(
     year,
     rotaType,
     pool,
-    strategy: strategyId,
     schedule,
     restingOnFirstDay: continuation?.restingOnFirstDay ?? [],
   };
@@ -338,7 +331,6 @@ function finalizeRota(rota: AssignedRota, extraWarnings: string[] = []): RotaSch
   return {
     year,
     rotaType,
-    strategy: rota.strategy,
     doctorsPerDay: 1,
     schedule: [...schedule].sort((left, right) =>
       compareIsoDates(toIsoDate(left.date), toIsoDate(right.date)),
@@ -358,7 +350,6 @@ export function generateRota(
   pool: DoctorInput[],
   dayClassifications: DayInfo[],
   dayBeforeYear?: DayInfo,
-  strategyId: AssignmentStrategyId | null = DEFAULT_ASSIGNMENT_STRATEGY,
 ): RotaSchedule {
   return finalizeRota(
     assignRota(
@@ -367,7 +358,6 @@ export function generateRota(
       pool,
       dayClassifications,
       dayBeforeYear,
-      strategyId ?? DEFAULT_ASSIGNMENT_STRATEGY,
       [],
     ),
   );
@@ -388,17 +378,14 @@ export function generateRotas(
   apPool: DoctorInput[],
   dayClassifications: DayInfo[],
   dayBeforeYear?: DayInfo,
-  strategyId: AssignmentStrategyId | null = DEFAULT_ASSIGNMENT_STRATEGY,
   previousYear?: PreviousYear,
 ): { ac: RotaSchedule; ap: RotaSchedule } {
-  const strategy = strategyId ?? DEFAULT_ASSIGNMENT_STRATEGY;
   const acRota = assignRota(
     year,
     'AC',
     acPool,
     dayClassifications,
     dayBeforeYear,
-    strategy,
     [],
     previousYear?.ac,
     previousYear?.days,
@@ -410,7 +397,6 @@ export function generateRotas(
     apPool,
     dayClassifications,
     dayBeforeYear,
-    strategy,
     reservedByDay,
     previousYear?.ap,
     previousYear?.days,

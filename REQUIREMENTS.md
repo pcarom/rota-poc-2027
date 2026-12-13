@@ -56,13 +56,12 @@ Las asignaciones se distribuyen equitativamente entre los profesionales del pool
 
 ## 7. Datos de entrada
 
-Una sola petición genera los dos cuadrantes; cada grupo se asigna en el orden en que llega. `team_id` (por defecto, el equipo principal) y `strategy` (`single-wheel`, predeterminada, o `wheels`) son opcionales.
+Una sola petición genera los dos cuadrantes; cada grupo se asigna en el orden en que llega. `team_id` es opcional (por defecto, el equipo principal). No hay parámetro de método de asignación: se usa siempre la rueda única y un `strategy` enviado se ignora.
 
 ```json
 {
   "year": 2026,
   "team_id": 1,
-  "strategy": "single-wheel",
   "ac_pool": [
     {
       "id": "doc-001",

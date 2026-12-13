@@ -18,7 +18,6 @@ import { addDays, toIsoDate } from '../../src/common/date.utils';
 import { classifyDay, classifyYear } from '../../src/holidays/holidays.service';
 import { PreviousYear, PreviousYearRota } from '../../src/scheduling/continuation';
 import { DayAssignment, DoctorInput, RotaSchedule } from '../../src/scheduling/scheduling.types';
-import { ASSIGNMENT_STRATEGY_IDS } from '../../src/scheduling/strategies';
 
 describe('Assignment domain', () => {
   const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
@@ -410,141 +409,117 @@ describe('generateRotas — AC y AP en una sola generación', () => {
     expect(rotas.ac.warnings[1]).toMatch(/^No hay hueco para más refuerzos y algunos médicos AC quedan por debajo de 135h en el mes: /);
     expect(rotas.ac.warnings[1]).toMatch(/Dr\. AC \d \(enero, faltan \d+h\)/);
   });
-
-  it('funciona con la estrategia de ruedas', () => {
-    const rotas = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, undefined, 'wheels');
-    expect(rotas.ac.strategy).toBe('wheels');
-    expect(rotas.ap.strategy).toBe('wheels');
-    expect(rotas.ac.warnings).toEqual([]);
-    // El grupo real de 17 AP supera las 425h/año con la guardia AP corregida (ver
-    // «con el grupo real de 17 ...» más arriba); aquí sólo se comprueba que ruedas
-    // también genera el cuadrante con ese mismo aviso, no una excepción.
-    expect(rotas.ap.warnings).toHaveLength(1);
-    expect(rotas.ap.warnings[0]).toMatch(/demasiado pequeño para AP/);
-  });
 });
 
 describe('generateRotas 2026 — la guardia AP coincide con la guardia AC', () => {
   const dayClassifications = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
 
-  it.each(['single-wheel', 'wheels'] as const)(
-    'la guardia AP tiene las mismas horas e inicio/fin que la AC: 17h laborable, 18h sábado, 23h festivo (%s)',
-    (strategy) => {
-      const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, undefined, strategy);
-      const acByDate = new Map(ac.schedule.map((day) => [toIsoDate(day.date), day]));
-      const apByDate = new Map(ap.schedule.map((day) => [toIsoDate(day.date), day]));
+  it('la guardia AP tiene las mismas horas e inicio/fin que la AC: 17h laborable, 18h sábado, 23h festivo', () => {
+    const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications);
+    const acByDate = new Map(ac.schedule.map((day) => [toIsoDate(day.date), day]));
+    const apByDate = new Map(ap.schedule.map((day) => [toIsoDate(day.date), day]));
 
-      for (const day of dayClassifications) {
-        const date = toIsoDate(day.date);
-        const acDay = acByDate.get(date)!;
-        const apDay = apByDate.get(date)!;
+    for (const day of dayClassifications) {
+      const date = toIsoDate(day.date);
+      const acDay = acByDate.get(date)!;
+      const apDay = apByDate.get(date)!;
 
-        // La guardia AP ya no se transforma: comparte horas e inicio/fin con la AC.
-        expect(apDay.durationHours).toBe(acDay.durationHours);
-        expect(apDay.shiftStart).toBe(acDay.shiftStart);
-        expect(apDay.shiftEnd).toBe(acDay.shiftEnd);
+      // La guardia AP ya no se transforma: comparte horas e inicio/fin con la AC.
+      expect(apDay.durationHours).toBe(acDay.durationHours);
+      expect(apDay.shiftStart).toBe(acDay.shiftStart);
+      expect(apDay.shiftEnd).toBe(acDay.shiftEnd);
 
-        if (day.dayType === 'holiday') {
-          expect(acDay.durationHours).toBe(23);
-        } else if (day.dayType === 'saturday') {
-          expect(acDay.durationHours).toBe(18);
-        } else {
-          expect(acDay.durationHours).toBe(17);
-        }
+      if (day.dayType === 'holiday') {
+        expect(acDay.durationHours).toBe(23);
+      } else if (day.dayType === 'saturday') {
+        expect(acDay.durationHours).toBe(18);
+      } else {
+        expect(acDay.durationHours).toBe(17);
       }
-    },
-  );
+    }
+  });
 
-  it.each(['single-wheel', 'wheels'] as const)(
-    'los refuerzos de 2026 siguen con 7h laborable/sábado y 12h festivo, 1 por sábado normal (%s)',
-    (strategy) => {
-      const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, undefined, strategy);
-      const acByDate = new Map(ac.schedule.map((day) => [toIsoDate(day.date), day]));
-      const apByDate = new Map(ap.schedule.map((day) => [toIsoDate(day.date), day]));
+  it('los refuerzos de 2026 siguen con 7h laborable/sábado y 12h festivo, 1 por sábado normal', () => {
+    const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications);
+    const acByDate = new Map(ac.schedule.map((day) => [toIsoDate(day.date), day]));
+    const apByDate = new Map(ap.schedule.map((day) => [toIsoDate(day.date), day]));
 
-      for (const day of [...ac.schedule, ...ap.schedule]) {
-        for (const refuerzo of day.doctors.filter((doctor) => doctor.role === 'refuerzo')) {
-          const expectedHours = day.dayType === 'holiday' ? 12 : 7;
-          expect(refuerzo.durationHours).toBe(expectedHours);
-          expect(refuerzo.shiftStart).toBe(expectedHours === 12 ? '10:00' : '15:00');
-          expect(refuerzo.shiftEnd).toBe('22:00');
-        }
+    for (const day of [...ac.schedule, ...ap.schedule]) {
+      for (const refuerzo of day.doctors.filter((doctor) => doctor.role === 'refuerzo')) {
+        const expectedHours = day.dayType === 'holiday' ? 12 : 7;
+        expect(refuerzo.durationHours).toBe(expectedHours);
+        expect(refuerzo.shiftStart).toBe(expectedHours === 12 ? '10:00' : '15:00');
+        expect(refuerzo.shiftEnd).toBe('22:00');
       }
+    }
 
-      // Sin la regla de 2027, un sábado normal (no festivo) sigue llevando un único refuerzo.
-      for (const day of dayClassifications) {
-        if (day.dayType !== 'saturday') {
-          continue;
-        }
-        const date = toIsoDate(day.date);
-        const refuerzos =
-          acByDate.get(date)!.doctors.filter((doctor) => doctor.role === 'refuerzo').length +
-          apByDate.get(date)!.doctors.filter((doctor) => doctor.role === 'refuerzo').length;
-        expect(refuerzos).toBe(1);
+    // Sin la regla de 2027, un sábado normal (no festivo) sigue llevando un único refuerzo.
+    for (const day of dayClassifications) {
+      if (day.dayType !== 'saturday') {
+        continue;
       }
-    },
-  );
+      const date = toIsoDate(day.date);
+      const refuerzos =
+        acByDate.get(date)!.doctors.filter((doctor) => doctor.role === 'refuerzo').length +
+        apByDate.get(date)!.doctors.filter((doctor) => doctor.role === 'refuerzo').length;
+      expect(refuerzos).toBe(1);
+    }
+  });
 });
 
 describe('generateRotas 2027 — horarios nuevos', () => {
   const days2027 = classifyYear(2027, new Set());
 
-  it.each(['single-wheel', 'wheels'] as const)(
-    'todos los sábados llevan 2 refuerzos de 12h entre AC y AP, nunca más de 2, y la guardia AP comparte horario con la AC (%s)',
-    (strategy) => {
-      const { ac, ap } = generateRotas(2027, AC_POOL_4, AP_POOL_17, days2027, undefined, strategy);
-      const acByDate = new Map(ac.schedule.map((day) => [toIsoDate(day.date), day]));
-      const apByDate = new Map(ap.schedule.map((day) => [toIsoDate(day.date), day]));
+  it('todos los sábados llevan 2 refuerzos de 12h entre AC y AP, nunca más de 2, y la guardia AP comparte horario con la AC', () => {
+    const { ac, ap } = generateRotas(2027, AC_POOL_4, AP_POOL_17, days2027);
+    const acByDate = new Map(ac.schedule.map((day) => [toIsoDate(day.date), day]));
+    const apByDate = new Map(ap.schedule.map((day) => [toIsoDate(day.date), day]));
 
-      for (const day of days2027) {
-        const date = toIsoDate(day.date);
-        const acDay = acByDate.get(date)!;
-        const apDay = apByDate.get(date)!;
-        const refuerzos = [...acDay.doctors, ...apDay.doctors].filter(
-          (doctor) => doctor.role === 'refuerzo',
-        );
+    for (const day of days2027) {
+      const date = toIsoDate(day.date);
+      const acDay = acByDate.get(date)!;
+      const apDay = apByDate.get(date)!;
+      const refuerzos = [...acDay.doctors, ...apDay.doctors].filter(
+        (doctor) => doctor.role === 'refuerzo',
+      );
 
-        expect(refuerzos.length).toBeLessThanOrEqual(2);
-        if (day.date.getUTCDay() === 6) {
-          expect(refuerzos).toHaveLength(2);
-          for (const refuerzo of refuerzos) {
-            expect(refuerzo.durationHours).toBe(12);
-            expect(refuerzo.shiftStart).toBe('10:00');
-            expect(refuerzo.shiftEnd).toBe('22:00');
-          }
-        }
-
-        // La guardia AP ya no se transforma y comparte horas e inicio/fin con la AC.
-        expect(apDay.durationHours).toBe(acDay.durationHours);
-        expect(apDay.shiftStart).toBe(acDay.shiftStart);
-        expect(apDay.shiftEnd).toBe(acDay.shiftEnd);
-      }
-
-      // 2027-01-08 es viernes y 2027-01-09 es sábado.
-      expect(acByDate.get('2027-01-08')!.durationHours).toBe(18);
-      expect(apByDate.get('2027-01-08')!.durationHours).toBe(18);
-      expect(acByDate.get('2027-01-09')!.durationHours).toBe(24);
-      expect(apByDate.get('2027-01-09')!.durationHours).toBe(24);
-    },
-  );
-
-  it.each(['single-wheel', 'wheels'] as const)(
-    'los refuerzos AC reservados (planAcRefuerzos) llevan el horario de refuerzo 2027 del día (%s)',
-    (strategy) => {
-      const { ac } = generateRotas(2027, AC_POOL_4, AP_POOL_17, days2027, undefined, strategy);
-      let checked = 0;
-      for (const day of ac.schedule) {
-        for (const doctor of day.doctors.filter((ref) => ref.role === 'refuerzo')) {
-          checked += 1;
-          const expectedHours = day.date.getUTCDay() === 6 || day.dayType === 'holiday' ? 12 : 7;
-          expect(doctor.durationHours).toBe(expectedHours);
-          expect(doctor.shiftStart).toBe(expectedHours === 12 ? '10:00' : '15:00');
-          expect(doctor.shiftEnd).toBe('22:00');
+      expect(refuerzos.length).toBeLessThanOrEqual(2);
+      if (day.date.getUTCDay() === 6) {
+        expect(refuerzos).toHaveLength(2);
+        for (const refuerzo of refuerzos) {
+          expect(refuerzo.durationHours).toBe(12);
+          expect(refuerzo.shiftStart).toBe('10:00');
+          expect(refuerzo.shiftEnd).toBe('22:00');
         }
       }
-      expect(checked).toBeGreaterThan(0);
-    },
-  );
+
+      // La guardia AP ya no se transforma y comparte horas e inicio/fin con la AC.
+      expect(apDay.durationHours).toBe(acDay.durationHours);
+      expect(apDay.shiftStart).toBe(acDay.shiftStart);
+      expect(apDay.shiftEnd).toBe(acDay.shiftEnd);
+    }
+
+    // 2027-01-08 es viernes y 2027-01-09 es sábado.
+    expect(acByDate.get('2027-01-08')!.durationHours).toBe(18);
+    expect(apByDate.get('2027-01-08')!.durationHours).toBe(18);
+    expect(acByDate.get('2027-01-09')!.durationHours).toBe(24);
+    expect(apByDate.get('2027-01-09')!.durationHours).toBe(24);
+  });
+
+  it('los refuerzos AC reservados (planAcRefuerzos) llevan el horario de refuerzo 2027 del día', () => {
+    const { ac } = generateRotas(2027, AC_POOL_4, AP_POOL_17, days2027);
+    let checked = 0;
+    for (const day of ac.schedule) {
+      for (const doctor of day.doctors.filter((ref) => ref.role === 'refuerzo')) {
+        checked += 1;
+        const expectedHours = day.date.getUTCDay() === 6 || day.dayType === 'holiday' ? 12 : 7;
+        expect(doctor.durationHours).toBe(expectedHours);
+        expect(doctor.shiftStart).toBe(expectedHours === 12 ? '10:00' : '15:00');
+        expect(doctor.shiftEnd).toBe('22:00');
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
 });
 
 describe('AC rota — cobertura fija y validación de pool', () => {
@@ -598,7 +573,7 @@ describe('Continuidad con el año anterior', () => {
       })),
     ),
   });
-  const firstYear = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, undefined, 'single-wheel');
+  const firstYear = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025);
   const previousYear: PreviousYear = {
     days: days2025,
     ac: toPreviousRota(firstYear.ac, AC_POOL_4),
@@ -610,11 +585,11 @@ describe('Continuidad con el año anterior', () => {
       .map((entry) => entry.doctorId);
 
   it('con continuidad sólo para AC, el grupo AP se asigna en el orden recibido', () => {
-    const { ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, 'single-wheel', {
+    const { ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, {
       days: days2025,
       ac: previousYear.ac,
     });
-    const withoutPrevious = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, 'single-wheel');
+    const withoutPrevious = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026);
     expect(ap.schedule.map((day) => day.doctors.map((entry) => entry.doctorId))).toEqual(
       withoutPrevious.ap.schedule.map((day) => day.doctors.map((entry) => entry.doctorId)),
     );
@@ -622,11 +597,11 @@ describe('Continuidad con el año anterior', () => {
 
   it('sin médicos en común con el año anterior no hay continuación y todo sigue el orden recibido', () => {
     const otherPool = AC_POOL_4.map((doctor) => ({ ...doctor, id: `otro-${doctor.id}` }));
-    const { ac } = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, dayBefore2026, 'single-wheel', {
+    const { ac } = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, dayBefore2026, {
       days: days2025,
       ac: previousYear.ac,
     });
-    const withoutPrevious = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, dayBefore2026, 'single-wheel');
+    const withoutPrevious = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, dayBefore2026);
     expect(ac.schedule.map((day) => day.doctors[0].doctorId)).toEqual(
       withoutPrevious.ac.schedule.map((day) => day.doctors[0].doctorId),
     );
@@ -634,7 +609,7 @@ describe('Continuidad con el año anterior', () => {
 
   it('con el grupo en otro orden que el año anterior, se asigna en el nuevo y la guardia del 1-1 es la siguiente en él', () => {
     const reordered = [...AC_POOL_4].reverse();
-    const second = generateRotas(YEAR_2026, reordered, AP_POOL_17, days2026, dayBefore2026, 'single-wheel', previousYear);
+    const second = generateRotas(YEAR_2026, reordered, AP_POOL_17, days2026, dayBefore2026, previousYear);
     const order = reordered.map((doctor) => doctor.id);
 
     const last = doctorsOn(firstYear.ac, '2025-12-31', 'guardia')[0];
@@ -643,34 +618,29 @@ describe('Continuidad con el año anterior', () => {
     expect(second.ac.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(order);
   });
 
-  it.each(['single-wheel', 'wheels'] as const)(
-    'encadenar dos años (%s): mismo grupo, la guardia AC del 1-1 es la del siguiente al del 31-12 y nadie del 31-12 repite',
-    (strategy) => {
-      const first = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, undefined, strategy);
-      const chained: PreviousYear = {
-        days: days2025,
-        ac: toPreviousRota(first.ac, AC_POOL_4),
-        ap: toPreviousRota(first.ap, AP_POOL_17),
-      };
-      const second = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, strategy, chained);
+  it('encadenar dos años: mismo grupo, la guardia AC del 1-1 es la del siguiente al del 31-12 y nadie del 31-12 repite', () => {
+    const first = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025);
+    const chained: PreviousYear = {
+      days: days2025,
+      ac: toPreviousRota(first.ac, AC_POOL_4),
+      ap: toPreviousRota(first.ap, AP_POOL_17),
+    };
+    const second = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, dayBefore2026, chained);
 
-      expect(second.ac.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AC_POOL_4.map((doctor) => doctor.id));
-      expect(second.ap.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AP_POOL_17.map((doctor) => doctor.id));
+    expect(second.ac.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AC_POOL_4.map((doctor) => doctor.id));
+    expect(second.ap.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AP_POOL_17.map((doctor) => doctor.id));
 
-      for (const [previousRota, rota] of [[first.ac, second.ac], [first.ap, second.ap]] as const) {
-        const worked = doctorsOn(previousRota, '2025-12-31');
-        const working = doctorsOn(rota, '2026-01-01');
-        expect(working.filter((id) => worked.includes(id))).toEqual([]);
-      }
+    for (const [previousRota, rota] of [[first.ac, second.ac], [first.ap, second.ap]] as const) {
+      const worked = doctorsOn(previousRota, '2025-12-31');
+      const working = doctorsOn(rota, '2026-01-01');
+      expect(working.filter((id) => worked.includes(id))).toEqual([]);
+    }
 
-      if (strategy === 'single-wheel') {
-        const order = AC_POOL_4.map((doctor) => doctor.id);
-        const last = doctorsOn(first.ac, '2025-12-31', 'guardia')[0];
-        const expected = order[(order.indexOf(last) + 1) % order.length];
-        expect(doctorsOn(second.ac, '2026-01-01', 'guardia')).toEqual([expected]);
-      }
-    },
-  );
+    const order = AC_POOL_4.map((doctor) => doctor.id);
+    const last = doctorsOn(first.ac, '2025-12-31', 'guardia')[0];
+    const expected = order[(order.indexOf(last) + 1) % order.length];
+    expect(doctorsOn(second.ac, '2026-01-01', 'guardia')).toEqual([expected]);
+  });
 });
 
 describe('generateRotas — orden del grupo', () => {
@@ -680,42 +650,27 @@ describe('generateRotas — orden del grupo', () => {
     schedule[0].doctors.find((doctor) => doctor.role === 'guardia')!.doctorId;
   const rotatedBy = (pool: DoctorInput[], shift: number) => [...pool.slice(shift), ...pool.slice(0, shift)];
 
-  it.each(ASSIGNMENT_STRATEGY_IDS)('%s es determinista: dos ejecuciones dan el mismo resultado', (strategy) => {
-    const runs = [1, 2].map(() =>
-      generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, undefined, strategy),
-    );
+  it('es determinista: dos ejecuciones dan el mismo resultado', () => {
+    const runs = [1, 2].map(() => generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications));
     expect(runs[0].ac.schedule).toEqual(runs[1].ac.schedule);
     expect(runs[0].ap.schedule).toEqual(runs[1].ap.schedule);
   });
 
-  it('single-wheel empieza el año por el primero del grupo recibido, en AC y en AP', () => {
-    const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, undefined, 'single-wheel');
+  it('empieza el año por el primero del grupo recibido, en AC y en AP', () => {
+    const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications);
     expect(firstGuardia(ac.schedule)).toBe(AC_POOL_4[0].id);
     expect(firstGuardia(ap.schedule)).toBe(AP_POOL_17[0].id);
 
     const reversed = generateRotas(
-      YEAR_2026, [...AC_POOL_4].reverse(), [...AP_POOL_17].reverse(), dayClassifications, undefined, 'single-wheel',
+      YEAR_2026, [...AC_POOL_4].reverse(), [...AP_POOL_17].reverse(), dayClassifications,
     );
     expect(firstGuardia(reversed.ac.schedule)).toBe(AC_POOL_4[AC_POOL_4.length - 1].id);
     expect(firstGuardia(reversed.ap.schedule)).toBe(AP_POOL_17[AP_POOL_17.length - 1].id);
   });
 
-  it('wheels: el 1-1 es festivo y arranca en el puntero escalonado de la rueda de festivos (⌊3N/4⌋)', () => {
-    const pointer = (size: number) => Math.floor((3 * size) / 4);
-    const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, undefined, 'wheels');
-    expect(firstGuardia(ac.schedule)).toBe(AC_POOL_4[pointer(AC_POOL_4.length)].id);
-    expect(firstGuardia(ap.schedule)).toBe(AP_POOL_17[pointer(AP_POOL_17.length)].id);
-
-    const reversedAc = [...AC_POOL_4].reverse();
-    const reversed = generateRotas(YEAR_2026, reversedAc, AP_POOL_17, dayClassifications, undefined, 'wheels');
-    expect(firstGuardia(reversed.ac.schedule)).toBe(reversedAc[pointer(reversedAc.length)].id);
-  });
-
   it('las estadísticas conservan el orden recibido del grupo', () => {
     const reversedAc = [...AC_POOL_4].reverse();
-    const { ac, ap } = generateRotas(
-      YEAR_2026, reversedAc, AP_POOL_17, dayClassifications, undefined, 'single-wheel',
-    );
+    const { ac, ap } = generateRotas(YEAR_2026, reversedAc, AP_POOL_17, dayClassifications);
     expect(ac.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(reversedAc.map((doctor) => doctor.id));
     expect(ap.stats.doctors.map((doctor) => doctor.doctorId)).toEqual(AP_POOL_17.map((doctor) => doctor.id));
   });
@@ -727,15 +682,13 @@ describe('generateRotas — orden del grupo', () => {
     ['rotado a la mitad', (pool) => rotatedBy(pool, Math.floor(pool.length / 2))],
   ];
 
-  describe.each(ASSIGNMENT_STRATEGY_IDS)('con cualquier orden, %s cumple las reglas', (strategy) => {
+  describe('con cualquier orden, cumple las reglas', () => {
     it.each(permutations)('orden %s', (_name, permute) => {
       const { ac, ap } = generateRotas(
         YEAR_2026,
         permute(AC_POOL_4),
         permute(AP_POOL_17),
         dayClassifications,
-        undefined,
-        strategy,
       );
 
       expect(ac.warnings).toEqual([]);
