@@ -7,6 +7,8 @@ El algoritmo de planificación genera de una vez los dos cuadrantes del año, **
 - **1 guardia AC** (grupo AC) y **1 guardia AP** (grupo AP), siempre con el mismo horario (`guardiaShiftDetails`, `scheduling/shifts.ts`), hasta 2026 y desde 2027; desde 2027 (`SHIFTS_2027_FROM_YEAR`) las horas salen de la configuración de horarios del equipo (`teams.shift_config`) por categoría de día.
 - **1 refuerzo**, o **2** en un festivo precedido de otro festivo (regla fija) o cuando la categoría del día lo configure así (desde 2027; por defecto sólo el festivo especial de sanidad: 24, 25 y 31 dic, 1 y 6 ene). El refuerzo tiene su propio horario (`refuerzoShiftDetails`), distinto del de la guardia del día, y lo cubre el grupo AP, salvo los que necesita un AC para llegar a sus horas del mes.
 
+Esta cobertura tiene una excepción: los **días de vacaciones** de cada profesional (`teams.doctors[].vacations`, ver «Vacaciones» en «Mecánica de las ruedas»). Nadie sale en sus días de vacaciones; si en un día no queda nadie disponible para todas las plazas, las que faltan quedan **sin cubrir** y el cuadrante lleva un aviso.
+
 Para **AC**, cada médico debe llegar a **135h cada mes** (1.620h/año). Para **AP**, cada médico tiene un **máximo de 425h/año**; con la guardia AP tan larga como la de AC, el aviso blando existente (paso 5) salta con pools realistas (ver el ejemplo del grupo real de 17 más abajo). Hasta 2026, la guardia (AC y AP) dura 17h laborable, 18h sábado y 23h festivo, y el refuerzo 7h (15:00–22:00) de lunes a sábado y 12h (10:00–22:00) en festivo; desde 2027, la guardia y el refuerzo tienen horas propias y distintas por tipo de día (ver «Tipos de Día y Duraciones»).
 
 ---
@@ -15,13 +17,16 @@ Para **AC**, cada médico debe llegar a **135h cada mes** (1.620h/año). Para **
 
 ```
 generar_rotas(año, grupo_AC, grupo_AP, clasificaciones_días):
-  1. AC: asignar la guardia AC de cada día (1 plaza/día) con la rueda única
+  0. Leer las vacaciones del equipo (vacationDaysForYear): fechas ISO de cada profesional en el año
+  1. AC: asignar la guardia AC de cada día (1 plaza/día) con la rueda única (nadie sale de vacaciones)
   2. Refuerzos AC (planAcRefuerzos): para cada mes y cada AC por debajo de 135h,
      reservar refuerzos el día anterior a sus guardias de ese mes hasta llegar a 135h
+     (nunca en un día de vacaciones del profesional)
   3. AP: asignar cada día 1 guardia AP + (refuerzosForDay(día) − refuerzos AC reservados ese día)
      con la rueda única: primero la guardia y después los refuerzos, sin repetir médico
      y respetando el día de descanso (ver más abajo)
   4. Comprobar límites de horas (mínimo AC, máximo AP; si no se cumplen, aviso en `warnings`; no bloquea)
+     y avisar de los turnos sin cubrir por vacaciones, si los hay
   5. Devolver los dos calendarios con estadísticas
 ```
 
@@ -59,7 +64,8 @@ Tras asignar las guardias AC, para cada mes se ordenan los AC por horas que les 
 
 - D−1 está en el mismo mes (las horas cuentan para ese mes);
 - no tiene ya una asignación ese día ni el anterior (no es su día de descanso);
-- ese día aún queda un refuerzo libre (`refuerzosForDay`).
+- ese día aún queda un refuerzo libre (`refuerzosForDay`);
+- no está de vacaciones ese día (`isOnVacation`): nunca se coloca un refuerzo AC en un día de vacaciones del profesional.
 
 Cada refuerzo suma las horas de refuerzo del día (7 h o 12 h) y se guarda en el cuadrante AC con `role: 'refuerzo'` y su propio horario. Se repite hasta llegar a 135h. Si no hay hueco, se añade un único aviso: «No hay hueco para más refuerzos y algunos profesionales AC quedan por debajo de 135h en el mes: Dr. X (febrero, faltan 5h); …». Los refuerzos reservados se descuentan de los que cubre AP ese día.
 
@@ -77,6 +83,8 @@ pool_AP_demasiado_pequeño = total_capacity > total_target
 ```
 
 Si no se cumple (en AP, pools de < 7 médicos con la aritmética actual), la generación continúa y el aviso final indica que el grupo es demasiado grande (AC) o demasiado pequeño (AP).
+
+Los turnos que quedan sin cubrir por vacaciones (ver «Vacaciones») cuentan para esta comparación con las horas que habrían tenido: sin ellas, unas vacaciones harían parecer el grupo AC demasiado grande o esconderían que un grupo AP es pequeño.
 
 Ejemplos:
 - Grupo AC de 4 → capacidad ≈ 6.627h; target = 4×1620 = 6.480h → OK, 1 médico/día.
@@ -115,6 +123,7 @@ Si algún médico incumple su límite (por debajo en AC, por encima en AP), la r
 | RD-5 | Guardia (AC y AP) y refuerzos: horas de festivo | **Dura** — duración tomada de `guardiaShiftDetails` (guardia) y `refuerzoShiftDetails` (refuerzo), en todos los años (desde 2027, de la configuración del equipo para la categoría festivo o festivo especial); el refuerzo nunca comparte horario con la guardia del día |
 | RD-6 | Guardia (AC y AP) y refuerzos: horas del resto de la semana | **Dura** — duración tomada de `guardiaShiftDetails` (guardia) y `refuerzoShiftDetails` (refuerzo); desde 2027, de la configuración del equipo: por defecto el sábado no festivo tiene su propio horario de guardia (24h) y de refuerzo (12h), distinto del resto de la semana |
 | RD-7 | Refuerzo AC sólo en D−1 de una guardia suya del mismo mes y sólo si le faltan horas | **Dura** — `planAcRefuerzos` |
+| RD-8 | Un profesional no hace guardia ni refuerzo en sus días de vacaciones (`teams.doctors[].vacations`); tampoco un refuerzo AC (`planAcRefuerzos`) | **Dura** – también en el descanso blando de la rueda. El salto no genera deuda; si no hay disponibles para todas las plazas del día, las que faltan quedan sin cubrir con aviso, no con error |
 
 ---
 
@@ -201,6 +210,8 @@ Replica cómo se hacen hoy los cuadrantes a mano. Duraciones, `doctors_per_day`,
 **Día de descanso: saltar y conservar turno.** Un médico no está descansado si hizo guardia el día anterior (en cualquier rueda del mismo tipo de rota) o ya ha sido elegido ese mismo día. Al llenar un día se consideran primero, en orden FIFO, los médicos pendientes de esa rueda y después la rueda desde su puntero. Al médico de la rueda que no está descansado se le salta, el puntero avanza y se anota una deuda en la cola de pendientes de esa rueda. Cada salto genera una deuda, aunque el médico ya tuviera otras: la cola admite al mismo médico varias veces (FIFO de turnos debidos). Elegir a un médico desde la cola consume UNA deuda, y un médico nunca sale dos veces el mismo día aunque acumule varias.
 
 **Descanso blando.** Si en todo el grupo no hay suficientes descansados para cubrir el día, se completa con no descansados en el orden de la rueda (pendientes primero). Esos huecos no generan deuda nueva. Esta rama es inalcanzable desde `generateRota`: el tamaño mínimo del grupo (2 × pico de cobertura) garantiza siempre suficientes descansados, y sólo existe por robustez ante llamadas directas a `assignSingleWheel`. Si aun así no hay suficientes profesionales distintos se lanza `InfeasiblePoolError` («No hay suficientes profesionales elegibles el …»).
+
+**Vacaciones.** Las vacaciones de cada profesional (`AssignmentInput.vacations`, un `VacationDays`: id → fechas ISO, que `vacationDaysForYear` calcula con las del equipo para el año) son una restricción **dura**, también en el descanso blando. A quien toca y está de vacaciones se le salta **sin apuntar deuda**: su turno pasa a los siguientes y, al volver, ocupa su sitio natural en la rueda (como en la corrección de resonancia, no es un conflicto de descanso). Las deudas que ya tuviera por descanso se conservan, sin cobrarse, hasta que vuelva. Si un día hay menos profesionales disponibles que plazas (`size < required` sigue midiendo el grupo entero, no cambia), se cubren las que se puedan, primero la guardia, y el resto queda **sin cubrir**: el día devuelve menos médicos de los requeridos, nunca un error. `assignRota` reparte las plazas por posición (primero las de guardia, luego las de refuerzo), así que lo que falta son siempre las últimas plazas del día, y `finalizeRota` añade un único aviso por cuadrante: «Quedan N turnos de AC sin cubrir porque no hay profesionales disponibles por vacaciones: 2027-08-05 (guardia), 2027-08-06 (refuerzo).» («Queda 1 turno de …» en singular; fechas ISO). Un día con todas las plazas sin cubrir no tiene filas en el cuadrante, así que la consulta puede no devolver esa fecha. Los objetivos de horas (135h/mes, 1.620h/año AC; 425h/año AP) **no se prorratean** por las vacaciones.
 
 **Compromisos.** El reparto por rueda es exacto (±1) mientras no haya choques; los choques se compensan con la cola de pendientes, pero no se optimiza el equilibrio global de horas, por lo que pueden aparecer avisos de horas que un método por recuento evitaría.
 
@@ -298,6 +309,8 @@ Si justo significa repartir bien los turnos que más pesan (sábados, domingos y
 - **Reglas fijas, no optimización.** Las ruedas reproducen el método manual: cada día sale quien toca en la rueda, salvo los saltos por descanso. No se busca el mejor reparto global; para garantizar la optimalidad (p. ej. de horas o de festivos por médico) haría falta un solver de programación por restricciones (p. ej., Google OR-Tools).
 - **Sin retroceso.** Una vez asignado un día, nunca se revisita. Esto mantiene el algoritmo en O(D × N) donde D = días del año y N = tamaño del grupo, pero significa que no puede recuperarse de elecciones subóptimas tempranas.
 - **Suavidad del día de descanso.** Para grupos pequeños, aplicar días de descanso estrictos puede crear callejones sin salida. El algoritmo degrada graciosamente permitiendo médicos sin descanso cuando es necesario, en lugar de fallar.
+- **Vacaciones sin prorrateo.** Los objetivos de horas no se reducen por los días de vacaciones: un profesional con muchas vacaciones puede quedar por debajo de su mínimo (AC) y el cuadrante sale con el aviso de siempre. Como el salto por vacaciones no genera deuda, a la vuelta no recupera los turnos perdidos.
+- **Guardia sin cubrir.** Si todo el grupo está de vacaciones un día (o no queda nadie descansado y disponible), la guardia queda sin cubrir con aviso. Esa guardia no se puede rellenar a mano: la adición manual (`POST /rota/:year/:rotaType/add`) sólo añade refuerzos y exige que ese día ya haya una guardia. Un refuerzo sin cubrir sí se puede añadir a mano.
 - **Límites blandos.** El algoritmo no rechaza calendarios que no cumplen los límites: con grupos AC muy grandes no hay suficientes horas para distribuir, y con grupos AP muy pequeños las horas exceden el máximo por médico; en ambos casos el cuadrante se entrega con un aviso y la desviación por médico.
 
 ---
@@ -309,6 +322,7 @@ Si justo significa repartir bien los turnos que más pesan (sábados, domingos y
 | `lastAssigned` | `Map<médico, fecha>` | Última fecha asignada por médico — filtrado de día de descanso |
 | `Wheel.pointer` | `int` | Posición de cada rueda en el grupo; avanza con cada asignación o salto |
 | `Wheel.pending` | `médico[]` (FIFO, admite repetidos) | Turnos debidos a médicos saltados por el día de descanso |
+| `vacations` | `Map<id, Set<fecha ISO>>` (`VacationDays`) | Días de vacaciones de cada profesional en el año – filtro duro en las ruedas y en `planAcRefuerzos` |
 | `wheelsByRole` | `{ guardia, refuerzo } → Record<rueda, Wheel>` | Juego de ruedas de cada papel; las cuatro claves de guardia apuntan a la misma rueda única |
 
 Todas las estructuras se crean al inicio de cada generación. Lo único que cruza de un año a otro es lo que se lee del cuadrante persistido (ver más abajo); las deudas (`Wheel.pending`) y la fase de la corrección de resonancia no se trasladan.

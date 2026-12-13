@@ -1,7 +1,7 @@
 import { Component, ElementRef, HostListener, input, output, ViewChild } from '@angular/core';
 
 export interface ContextMenuAction {
-  action: 'mark' | 'unmark';
+  action: 'mark' | 'unmark' | 'vacations';
   date: string;
 }
 
@@ -30,6 +30,9 @@ export interface ContextMenuAction {
           Desmarcar como festivo
         </button>
       }
+      <button class="menu-item" role="menuitem" (click)="onVacations()">
+        Vacaciones…
+      </button>
     </div>
   `,
   styles: [`
@@ -108,6 +111,10 @@ export class DayContextMenuComponent {
 
   onUnmark(): void {
     this.actionSelected.emit({ action: 'unmark', date: this.date() });
+  }
+
+  onVacations(): void {
+    this.actionSelected.emit({ action: 'vacations', date: this.date() });
   }
 
   @HostListener('document:click', ['$event'])

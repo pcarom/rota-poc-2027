@@ -41,7 +41,12 @@ export interface DoctorsFile {
 
       <div class="doctor-list" cdkDropList>
         @for (doctor of doctors(); track doctor.id) {
-          <app-doctor-card [doctor]="doctor" />
+          <app-doctor-card
+            [doctor]="doctor"
+            [year]="year()"
+            [conflict]="vacationConflictIds().has(doctor.id)"
+            (vacationsRequested)="vacationsRequested.emit($event)"
+          />
         }
       </div>
 
@@ -274,7 +279,13 @@ export class DoctorPoolComponent {
   /** Método con el que se generó el cuadrante de la pestaña activa; null si no hay cuadrante */
   readonly generatedStrategy = input<GeneratedStrategy | null>(null);
 
+  /** Año del calendario, para contar los días de vacaciones de cada tarjeta */
+  readonly year = input<number | null>(null);
+  /** Profesionales con turnos asignados en días de vacaciones */
+  readonly vacationConflictIds = input<ReadonlySet<string>>(new Set());
+
   readonly generateRota = output<void>();
+  readonly vacationsRequested = output<Doctor>();
   readonly addDoctorClick = output<void>();
   readonly doctorAdded = output<Doctor>();
   readonly poolTabChange = output<RotaType>();

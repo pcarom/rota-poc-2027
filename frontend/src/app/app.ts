@@ -1,11 +1,13 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DoctorPoolComponent, DoctorsFile } from './features/doctor-pool/doctor-pool.component';
+import { VacationsDialogComponent } from './features/doctor-pool/vacations-dialog.component';
 import { TeamSelectorComponent } from './features/teams/team-selector.component';
 import { CalendarComponent } from './features/calendar/calendar.component';
 import { StatsPanelComponent } from './features/stats/stats-panel.component';
 import { ConfirmDialogComponent } from './shared/confirm-dialog.component';
 import { DayRefuerzo, ReplaceDoctorDialogComponent, ReplaceDoctorChoice } from './shared/replace-doctor-dialog.component';
 import { DayContextMenuComponent } from './shared/day-context-menu.component';
+import { DayVacationsDialogComponent, DayVacationsSelection } from './shared/day-vacations-dialog.component';
 import { NotificationComponent } from './shared/notification.component';
 import { ConfigService } from './core/services/config.service';
 import { RotaService } from './core/services/rota.service';
@@ -14,7 +16,8 @@ import { DoctorPoolService } from './core/services/doctor-pool.service';
 import { NotificationService } from './core/services/notification.service';
 import { TeamsService } from './core/services/teams.service';
 import { extractErrorMessage } from './core/http-error';
-import { Doctor, RotaType } from './core/models/doctor.model';
+import { Doctor, RotaType, VacationRange } from './core/models/doctor.model';
+import { daysBetween, mergeUploadedVacations, vacationDaysInYear } from './core/utils/vacations';
 import { DayAssignment, GeneratedStrategy, DoctorStats, DoctorRef, MergedDayAssignment, ReplaceRequest, RotaResponse } from './core/models/rota.model';
 import { ReplacementEvent } from './features/calendar/day-cell.component';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -24,12 +27,14 @@ import { CdkDropListGroup } from '@angular/cdk/drag-drop';
   selector: 'app-root',
   imports: [
     DoctorPoolComponent,
+    VacationsDialogComponent,
     TeamSelectorComponent,
     CalendarComponent,
     StatsPanelComponent,
     ConfirmDialogComponent,
     ReplaceDoctorDialogComponent,
     DayContextMenuComponent,
+    DayVacationsDialogComponent,
     NotificationComponent,
     CdkDropListGroup,
   ],
@@ -58,8 +63,62 @@ export class App implements OnInit {
     const kept = this.hasData()
       ? ' Los cuadrantes ya generados conservan sus profesionales hasta que los regenere.'
       : '';
-    return `Se sustituirá la lista del equipo «${this.teamName()}» (${current} ${current === 1 ? 'profesional' : 'profesionales'}) por la de «${upload.fileName}»: ${upload.doctors.length} ${upload.doctors.length === 1 ? 'profesional' : 'profesionales'}, ${count('AC')} AC y ${count('AP')} AP.${kept} ¿Desea continuar?`;
+    const lost = mergeUploadedVacations(this.doctorPoolService.doctors(), upload.doctors).lostCount;
+    const lostVacations =
+      lost > 0
+        ? ` Se borrarán las vacaciones de ${lost === 1 ? '1 profesional que no está' : `${lost} profesionales que no están`} en la lista nueva.`
+        : '';
+    return `Se sustituirá la lista del equipo «${this.teamName()}» (${current} ${current === 1 ? 'profesional' : 'profesionales'}) por la de «${upload.fileName}»: ${upload.doctors.length} ${upload.doctors.length === 1 ? 'profesional' : 'profesionales'}, ${count('AC')} AC y ${count('AP')} AP.${kept}${lostVacations} ¿Desea continuar?`;
   });
+
+  /** Profesional cuya ficha de vacaciones está abierta */
+  private readonly vacationsDoctorId = signal<string | null>(null);
+  protected readonly vacationsDoctor = computed(
+    () => this.doctorPoolService.doctors().find((d) => d.id === this.vacationsDoctorId()) ?? null,
+  );
+  protected readonly vacationsError = signal<string | null>(null);
+  protected readonly vacationsSaving = signal(false);
+
+  /** Turnos del profesional en los cuadrantes del año mostrado: fecha ISO → «guardia AC», «refuerzo»… */
+  protected readonly vacationsAssignedDates = computed(() => {
+    const id = this.vacationsDoctorId();
+    return id === null ? new Map<string, string>() : this.assignedDatesOf(id);
+  });
+
+  /** Profesionales con algún turno asignado en un día de sus vacaciones */
+  protected readonly vacationConflictIds = computed(() => {
+    const absentByDate = this.absentByDate();
+    const ids = new Set<string>();
+    for (const day of [...this.acSchedule(), ...this.apSchedule()]) {
+      const absent = absentByDate.get(day.date);
+      if (!absent) continue;
+      for (const ref of day.doctors) {
+        if (absent.some((doctor) => doctor.id === ref.doctor_id)) ids.add(ref.doctor_id);
+      }
+    }
+    return ids;
+  });
+
+  /** Profesionales de vacaciones cada día del año mostrado; se muestran aunque haya filtro por profesional */
+  protected readonly absentByDate = computed(() => {
+    const year = this.selectedYear();
+    const byDate = new Map<string, Doctor[]>();
+    for (const doctor of this.doctorPoolService.doctors()) {
+      for (const date of vacationDaysInYear(doctor.vacations ?? [], year)) {
+        const absent = byDate.get(date);
+        if (absent) absent.push(doctor);
+        else byDate.set(date, [doctor]);
+      }
+    }
+    return byDate;
+  });
+
+  protected readonly teamDoctors = this.doctorPoolService.doctors;
+
+  /** Día cuyo diálogo de vacaciones está abierto (desde el menú contextual) */
+  protected readonly vacationsDay = signal<string | null>(null);
+  protected readonly vacationsDayError = signal<string | null>(null);
+  protected readonly vacationsDaySaving = signal(false);
 
   protected readonly city = signal('');
   protected readonly selectedYear = signal(new Date().getFullYear());
@@ -237,7 +296,8 @@ export class App implements OnInit {
     const upload = this.pendingUpload();
     this.pendingUpload.set(null);
     if (!upload) return;
-    this.doctorPoolService.replaceDoctors(upload.doctors).subscribe({
+    const { doctors } = mergeUploadedVacations(this.doctorPoolService.doctors(), upload.doctors);
+    this.doctorPoolService.replaceDoctors(doctors).subscribe({
       next: (team) => {
         const regenerate = this.hasData() ? ' Regenere los cuadrantes para usarla.' : '';
         this.notificationService.show(
@@ -315,12 +375,15 @@ export class App implements OnInit {
     this.contextMenuOpen.set(false);
   }
 
-  onContextMenuAction(event: { action: 'mark' | 'unmark'; date: string }): void {
+  onContextMenuAction(event: { action: 'mark' | 'unmark' | 'vacations'; date: string }): void {
     const date = event.date;
     const year = this.selectedYear();
     this.contextMenuOpen.set(false);
 
-    if (event.action === 'mark') {
+    if (event.action === 'vacations') {
+      this.vacationsDayError.set(null);
+      this.vacationsDay.set(date);
+    } else if (event.action === 'mark') {
       this.holidaysService.markHoliday(year, date, 'Festivo Manual').subscribe({
         next: () => {
           this.notificationService.show(
@@ -351,6 +414,69 @@ export class App implements OnInit {
         },
       });
     }
+  }
+
+  onCancelDayVacations(): void {
+    this.vacationsDay.set(null);
+  }
+
+  onDayVacationsSaved(selection: DayVacationsSelection): void {
+    const date = this.vacationsDay();
+    if (!date) return;
+    this.vacationsDayError.set(null);
+    this.vacationsDaySaving.set(true);
+    this.doctorPoolService.setDayVacations(date, selection.until, selection.doctorIds).subscribe({
+      next: () => {
+        this.vacationsDaySaving.set(false);
+        this.vacationsDay.set(null);
+        const span = new Set(daysBetween(date, selection.until ?? date));
+        const conflicts = selection.doctorIds.reduce((total, id) => total + this.countAssignedOn(id, span), 0);
+        if (conflicts === 0) {
+          this.notificationService.show('Vacaciones actualizadas.', 'success');
+        } else {
+          this.notificationService.show(`Vacaciones actualizadas. ${this.vacationConflictSentence(conflicts)}`, 'warning');
+        }
+      },
+      error: (err) => {
+        console.error('Failed to save day vacations', err);
+        this.vacationsDaySaving.set(false);
+        this.vacationsDayError.set(this.extractErrorMessage(err, 'No se han podido guardar las vacaciones'));
+      },
+    });
+  }
+
+  onVacationsRequested(doctor: Doctor): void {
+    this.vacationsError.set(null);
+    this.vacationsDoctorId.set(doctor.id);
+  }
+
+  onCancelVacations(): void {
+    this.vacationsDoctorId.set(null);
+  }
+
+  onVacationsSaved(rangesInYear: VacationRange[]): void {
+    const doctor = this.vacationsDoctor();
+    if (!doctor) return;
+    this.vacationsError.set(null);
+    this.vacationsSaving.set(true);
+    this.doctorPoolService.setVacations(doctor.id, rangesInYear, this.selectedYear()).subscribe({
+      next: () => {
+        this.vacationsSaving.set(false);
+        this.vacationsDoctorId.set(null);
+        const days = vacationDaysInYear(rangesInYear, this.selectedYear());
+        const conflicts = this.countAssignedOn(doctor.id, days);
+        if (conflicts === 0) {
+          this.notificationService.show(`Vacaciones de ${doctor.name} guardadas.`, 'success');
+        } else {
+          this.notificationService.show(`Vacaciones de ${doctor.name} guardadas. ${this.vacationConflictSentence(conflicts)}`, 'warning');
+        }
+      },
+      error: (err) => {
+        console.error('Failed to save vacations', err);
+        this.vacationsSaving.set(false);
+        this.vacationsError.set(this.extractErrorMessage(err, 'No se han podido guardar las vacaciones'));
+      },
+    });
   }
 
   onPoolTabChange(tab: RotaType): void {
@@ -582,6 +708,31 @@ export class App implements OnInit {
       this.hasApRota.set(true);
       this.apStrategy.set(rota.strategy ?? 'balanced');
     }
+  }
+
+  /** Días de `days` en los que el profesional ya tiene algún turno asignado */
+  private countAssignedOn(doctorId: string, days: ReadonlySet<string>): number {
+    return [...this.assignedDatesOf(doctorId).keys()].filter((date) => days.has(date)).length;
+  }
+
+  private vacationConflictSentence(conflicts: number): string {
+    const turnos = conflicts === 1 ? '1 turno ya asignado coincide' : `${conflicts} turnos ya asignados coinciden`;
+    return `${turnos} con las vacaciones; para cubrirlos, arrastre a otro profesional sobre cada día.`;
+  }
+
+  private assignedDatesOf(doctorId: string): Map<string, string> {
+    const dates = new Map<string, string>();
+    const add = (days: DayAssignment[], guardia: string, refuerzo: string) => {
+      for (const day of days) {
+        for (const ref of day.doctors.filter((r) => r.doctor_id === doctorId)) {
+          const label = ref.role === 'refuerzo' ? refuerzo : guardia;
+          dates.set(day.date, dates.has(day.date) ? `${dates.get(day.date)}, ${label}` : label);
+        }
+      }
+    };
+    add(this.acSchedule(), 'guardia AC', 'refuerzo (AC)');
+    add(this.apSchedule(), 'guardia AP', 'refuerzo');
+    return dates;
   }
 
   /** Médicos (guardia y refuerzos) del grupo indicado en el día soltado */

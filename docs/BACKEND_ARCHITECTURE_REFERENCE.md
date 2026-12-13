@@ -22,9 +22,9 @@ Este documento resume el backend NestJS actual ahora que la implementación en P
 - `src/config/` expone la configuración de la aplicación como `CITY`.
 - `src/database/` gestiona la configuración de TypeORM y las migraciones.
 - `src/holidays/` obtiene los festivos españoles, los filtra por ciudad/región y los almacena en caché.
-- `src/scheduling/` contiene el algoritmo de rota y el cálculo de estadísticas. `src/scheduling/single-wheel.ts` implementa el único método de asignación, la rueda única (`assignSingleWheel`; `wheels` y `balanced` están retiradas y ya no hay selector de método). `src/scheduling/shift-config.ts` define la configuración de horarios por equipo (`ShiftConfig`, `DEFAULT_SHIFT_CONFIG`, `dayCategory`, `shiftFromRange`) de la que `shifts.ts` toma las horas desde 2027.
+- `src/scheduling/` contiene el algoritmo de rota y el cálculo de estadísticas. `src/scheduling/single-wheel.ts` implementa el único método de asignación, la rueda única (`assignSingleWheel`; `wheels` y `balanced` están retiradas y ya no hay selector de método). `src/scheduling/vacations.ts` define las vacaciones (`VacationRange`, `VacationDays`, `normaliseVacations`, `vacationDaysForYear`, `isOnVacation`), que las ruedas y `planAcRefuerzos` tratan como restricción dura. `src/scheduling/shift-config.ts` define la configuración de horarios por equipo (`ShiftConfig`, `DEFAULT_SHIFT_CONFIG`, `dayCategory`, `shiftFromRange`) de la que `shifts.ts` toma las horas desde 2027.
 - `src/rota/` gestiona la generación, recuperación, sustitución, exportación a Excel, entidades y mapeo de respuestas.
-- `src/teams/` gestiona los equipos (entidad `TeamEntity`, CRUD y lista de médicos). `TeamsService.resolveTeamId` traduce el `team_id` opcional de las rutas `/rota` (por defecto, el equipo principal) y `team-id.pipe.ts` valida el parámetro con mensajes en español.
+- `src/teams/` gestiona los equipos (entidad `TeamEntity`, CRUD y lista de médicos, con las vacaciones de cada uno; `TeamsService.doctorsOf` la lee al generar y al validar altas y sustituciones manuales). `TeamsService.resolveTeamId` traduce el `team_id` opcional de las rutas `/rota` (por defecto, el equipo principal) y `team-id.pipe.ts` valida el parámetro con mensajes en español.
 - `src/health/` proporciona el endpoint de liveness `/health`.
 
 ## Superficie de API
@@ -45,7 +45,7 @@ Este documento resume el backend NestJS actual ahora que la implementación en P
 
 ## Modelo de Datos
 
-- `teams`: equipos con nombre único, su lista de médicos (`doctors` JSON con `rota_type`) y su configuración de horarios (`shift_config` JSON, la `ShiftConfig` de `scheduling/shift-config.ts`).
+- `teams`: equipos con nombre único, su lista de médicos (`doctors` JSON con `rota_type` y `vacations`: periodos ISO `{ start, end }` normalizados, `[]` si no hay; sin tabla ni migración propias) y su configuración de horarios (`shift_config` JSON, la `ShiftConfig` de `scheduling/shift-config.ts`).
 - `rotas`: una rota persistida por `(equipo, año, tipo_rota)` más la instantánea del grupo original (`pool`), guardada en el orden con que se generó el cuadrante (el de la petición, que es el que muestra la interfaz al generar); el año siguiente lo lee para situar el arranque de sus ruedas.
 - `rota_doctors`: miembros del grupo normalizados para una rota.
 - `rota_assignments`: una fila por asignación. En AP, un día con dos refuerzos (festivo precedido de otro festivo o categoría configurada con 2, p. ej. el festivo especial) tiene dos filas por fecha (segundo refuerzo), cada una con distinto `doctor_id`. La columna `duration_hours` de la guardia es la misma en AC y AP para la misma fecha (duración del día calendario, en todos los años); sólo el refuerzo usa su propio horario (hasta 2026 7h o 12h; desde 2027 el de la `ShiftConfig` del equipo, `scheduling/shifts.ts`), que nunca coincide con el de la guardia del día.
@@ -64,7 +64,8 @@ Restricciones importantes:
 - `backend/test/unit/assignment.spec.ts` cubre las reglas de generación de rota e invariantes.
 - `backend/test/unit/holidays.spec.ts` cubre el comportamiento de filtrado y caché de festivos.
 - `backend/test/e2e/app.e2e-spec.ts` cubre el contrato HTTP contra una base de datos `sql.js` en memoria.
-- `backend/test/e2e/teams.e2e-spec.ts` cubre los equipos: CRUD, validación en español y aislamiento de los cuadrantes por equipo.
+- `backend/test/e2e/teams.e2e-spec.ts` cubre los equipos: CRUD, validación en español, aislamiento de los cuadrantes por equipo y la persistencia y validación de las vacaciones.
+- `backend/test/unit/vacations.spec.ts` cubre la normalización de periodos y `vacationDaysForYear`; las vacaciones en las ruedas y en la generación están en `single-wheel.spec.ts` y `assignment.spec.ts`.
 
 ## Notas Operativas
 

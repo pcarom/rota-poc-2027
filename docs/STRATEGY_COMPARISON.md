@@ -119,4 +119,4 @@ La estrategia `wheels` lo corrige como se hace a mano: con exactamente 5 médico
 
 - Festivos aproximados (ver arriba).
 - Un único orden del grupo: el de `doctors.json`. Ambos métodos dependen del orden; las Ruedas mucho más.
-- Las mediciones arrancan cada año desde cero (sin cuadrante previo): la continuación entre años se añadió después y no está medida. Tampoco se modelan las bajas, vacaciones o cambios manuales posteriores.
+- Las mediciones arrancan cada año desde cero (sin cuadrante previo): la continuación entre años se añadió después y no está medida. Tampoco se modelan las bajas, vacaciones o cambios manuales posteriores (el algoritmo admite desde entonces las vacaciones por profesional, ver `ALGORITHM.md`, pero las mediciones se hicieron sin ellas).

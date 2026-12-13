@@ -31,6 +31,27 @@ describe('DoctorPoolComponent', () => {
     expect(cards.length).toBe(3);
   });
 
+  it('reenvía la petición de vacaciones de una tarjeta y pasa año y conflicto a las tarjetas', () => {
+    fixture.componentRef.setInput('doctors', [
+      { ...mockDoctors[0], vacations: [{ start: '2026-08-03', end: '2026-08-04' }] },
+      mockDoctors[1],
+    ]);
+    fixture.componentRef.setInput('activeTab', 'AC');
+    fixture.componentRef.setInput('year', 2026);
+    fixture.componentRef.setInput('vacationConflictIds', new Set(['doc-002']));
+    fixture.detectChanges();
+    const requested: Doctor[] = [];
+    component.vacationsRequested.subscribe((d) => requested.push(d));
+
+    const cards: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('app-doctor-card'));
+    expect(cards[0].querySelector('.vacation-days')?.textContent?.trim()).toBe('2 d');
+    expect(cards[0].querySelector('.vacation-conflict')).toBeNull();
+    expect(cards[1].querySelector('.vacation-conflict')).toBeTruthy();
+
+    (cards[1].querySelector('.vacation-btn') as HTMLButtonElement).click();
+    expect(requested.map((d) => d.id)).toEqual(['doc-002']);
+  });
+
   it('should show AC and AP tabs', () => {
     fixture.componentRef.setInput('doctors', mockDoctors);
     fixture.componentRef.setInput('activeTab', 'AC');

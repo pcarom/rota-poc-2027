@@ -21,11 +21,14 @@
     [hasExistingRota]="hasExistingRota()"
     [isLoading]="loading()"
     [generatedStrategy]="generatedStrategy()"
+    [year]="selectedYear()"
+    [vacationConflictIds]="vacationConflictIds()"
     (poolTabChange)="onPoolTabChange($event)"
     (generateRota)="onGenerateRota()"
     (doctorAdded)="onAddDoctor($event)"
     (doctorsFileLoaded)="onDoctorsFileLoaded($event)"
     (doctorsFileError)="onDoctorsFileError($event)"
+    (vacationsRequested)="onVacationsRequested($event)"
   >
     <app-team-selector poolHeader [disabled]="loading()" (teamSelected)="onTeamSelected($event)" />
   </app-doctor-pool>
@@ -47,6 +50,7 @@
       [manualHolidayDates]="manualHolidayDates()"
       [allHolidayDates]="allHolidayDates()"
       [specialHolidayDates]="specialHolidayDates()"
+      [absentByDate]="absentByDate()"
       (yearChange)="onYearChange($event)"
       (monthChange)="onMonthChange($event)"
       (doctorDropped)="onDoctorDropped($event)"
@@ -95,6 +99,30 @@
     (added)="onAddDoctorToDay()"
     (selected)="onReplaceDoctorSelected($event)"
     (cancelled)="onCancelReplacement()"
+  />
+}
+
+@if (vacationsDoctor(); as doctor) {
+  <app-vacations-dialog
+    [doctor]="doctor"
+    [year]="selectedYear()"
+    [vacations]="doctor.vacations ?? []"
+    [assignedDates]="vacationsAssignedDates()"
+    [error]="vacationsError()"
+    [saving]="vacationsSaving()"
+    (saved)="onVacationsSaved($event)"
+    (cancelled)="onCancelVacations()"
+  />
+}
+
+@if (vacationsDay(); as date) {
+  <app-day-vacations-dialog
+    [date]="date"
+    [doctors]="teamDoctors()"
+    [error]="vacationsDayError()"
+    [saving]="vacationsDaySaving()"
+    (saved)="onDayVacationsSaved($event)"
+    (cancelled)="onCancelDayVacations()"
   />
 }
 

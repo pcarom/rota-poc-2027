@@ -1087,4 +1087,311 @@ describe('App', () => {
       expect((fixture.nativeElement.querySelector('.btn-delete-team') as HTMLButtonElement).disabled).toBe(true);
     });
   });
+  describe('vacaciones', () => {
+    const year = new Date().getFullYear();
+    const day = (mmdd: string) => `${year}-${mmdd}`;
+    const acRota: RotaResponse = {
+      ...mockAcRotaResponse,
+      year,
+      schedule: [
+        { date: day('08-05'), day_type: 'weekday', shift_start: '15:00', shift_end: '08:00+1', duration_hours: 17,
+          doctors: [{ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', role: 'guardia' }] },
+        { date: day('08-09'), day_type: 'weekday', shift_start: '15:00', shift_end: '22:00', duration_hours: 7,
+          doctors: [{ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', role: 'refuerzo' }] },
+      ],
+    };
+    const apRota: RotaResponse = {
+      ...mockApRotaResponse,
+      year,
+      schedule: [
+        { date: day('08-06'), day_type: 'weekday', shift_start: '15:00', shift_end: '08:00+1', duration_hours: 17,
+          doctors: [{ doctor_id: 'doc-011', doctor_name: 'Dr. Navarro', role: 'guardia' }] },
+        { date: day('08-07'), day_type: 'weekday', shift_start: '15:00', shift_end: '22:00', duration_hours: 7,
+          doctors: [{ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', role: 'refuerzo' }] },
+      ],
+    };
+
+    function setup(doctors: Doctor[] = mockDoctors) {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushInitRequests({ rotas: [acRota, apRota], doctors });
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement, notifications: TestBed.inject(NotificationService) };
+    }
+
+    const openFirstCard = (fixture: { detectChanges(): void }, el: HTMLElement) => {
+      (el.querySelector('app-doctor-card .vacation-btn') as HTMLButtonElement).click();
+      fixture.detectChanges();
+    };
+    const pick = (fixture: { detectChanges(): void }, el: HTMLElement, mmdd: string) => {
+      (el.querySelector(`app-vacations-dialog button.day[data-date="${day(mmdd)}"]`) as HTMLButtonElement).click();
+      fixture.detectChanges();
+    };
+
+    it('el botón de la tarjeta abre la ficha del profesional con el año del calendario', () => {
+      const { fixture, el } = setup();
+      openFirstCard(fixture, el);
+
+      const dialog = el.querySelector('app-vacations-dialog')!;
+      expect(dialog.querySelector('.dialog-subtitle')?.textContent?.trim()).toBe('Dr. Garcia · AC · Medicina General');
+      expect(dialog.querySelectorAll('button.day').length).toBe(year % 4 === 0 ? 366 : 365);
+    });
+
+    it('marca en la ficha los turnos del profesional con su etiqueta', () => {
+      const { fixture, el } = setup();
+      openFirstCard(fixture, el);
+
+      const title = (mmdd: string) => el.querySelector(`app-vacations-dialog button.day[data-date="${day(mmdd)}"]`)?.getAttribute('title');
+      expect(title('08-05')).toBe('guardia AC');
+      expect(title('08-09')).toBe('refuerzo (AC)');
+      expect(title('08-07')).toBe('refuerzo');
+      expect(title('08-06')).toBeNull();
+    });
+
+    it('Guardar manda las vacaciones del profesional, cierra la ficha y avisa del éxito', () => {
+      const { fixture, el, notifications } = setup();
+      openFirstCard(fixture, el);
+      pick(fixture, el, '08-12');
+      pick(fixture, el, '08-13');
+      (el.querySelector('app-vacations-dialog .btn-submit') as HTMLButtonElement).click();
+
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body.doctors[0].vacations).toEqual([{ start: day('08-12'), end: day('08-13') }]);
+      req.flush({ id: 1, name: 'Equipo principal', doctors: req.request.body.doctors });
+      fixture.detectChanges();
+
+      expect(el.querySelector('app-vacations-dialog')).toBeNull();
+      expect(notifications.notifications().at(-1)).toEqual(
+        expect.objectContaining({ type: 'success', message: 'Vacaciones de Dr. Garcia guardadas.' }),
+      );
+      expect(el.querySelector('app-doctor-card .vacation-days')?.textContent?.trim()).toBe('2 d');
+    });
+
+    it('si hay turnos asignados en los días marcados avisa con el número de conflictos y marca la tarjeta', () => {
+      const { fixture, el, notifications } = setup();
+      openFirstCard(fixture, el);
+      pick(fixture, el, '08-05');
+      (el.querySelector('app-vacations-dialog .btn-submit') as HTMLButtonElement).click();
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      req.flush({ id: 1, name: 'Equipo principal', doctors: req.request.body.doctors });
+      fixture.detectChanges();
+
+      expect(notifications.notifications().at(-1)).toEqual(
+        expect.objectContaining({
+          type: 'warning',
+          message:
+            'Vacaciones de Dr. Garcia guardadas. 1 turno ya asignado coincide con las vacaciones; para cubrirlos, arrastre a otro profesional sobre cada día.',
+        }),
+      );
+      expect(el.querySelector('app-doctor-card .vacation-conflict')).toBeTruthy();
+      expect(el.querySelectorAll('app-doctor-card .vacation-conflict').length).toBe(1);
+    });
+
+    it('con varios conflictos usa el plural', () => {
+      const { fixture, el, notifications } = setup();
+      openFirstCard(fixture, el);
+      pick(fixture, el, '08-05');
+      pick(fixture, el, '08-09');
+      (el.querySelector('app-vacations-dialog .btn-submit') as HTMLButtonElement).click();
+      const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+      req.flush({ id: 1, name: 'Equipo principal', doctors: req.request.body.doctors });
+
+      expect(notifications.notifications().at(-1)?.message).toContain('2 turnos ya asignados coinciden con las vacaciones');
+    });
+
+    it('si el servidor rechaza las vacaciones deja la ficha abierta con el mensaje', () => {
+      const { fixture, el } = setup();
+      openFirstCard(fixture, el);
+      pick(fixture, el, '08-12');
+      (el.querySelector('app-vacations-dialog .btn-submit') as HTMLButtonElement).click();
+      httpTesting
+        .expectOne('/api/v1/teams/1/doctors')
+        .flush({ message: 'Las vacaciones de Dr. Garcia tienen una fecha que no existe: 2026-02-30.' }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+
+      expect(el.querySelector('app-vacations-dialog .field-error')?.textContent?.trim()).toBe(
+        'No se han podido guardar las vacaciones: Las vacaciones de Dr. Garcia tienen una fecha que no existe: 2026-02-30.',
+      );
+      expect((el.querySelector('app-vacations-dialog .btn-submit') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('Cancelar cierra la ficha sin llamar al servidor', () => {
+      const { fixture, el } = setup();
+      openFirstCard(fixture, el);
+      (el.querySelector('app-vacations-dialog .btn-cancel') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      expect(el.querySelector('app-vacations-dialog')).toBeNull();
+    });
+
+    it('marca en la tarjeta al profesional con turnos en días de vacaciones ya guardadas', () => {
+      const doctors: Doctor[] = [
+        { ...mockDoctors[0], vacations: [{ start: day('08-04'), end: day('08-06') }] },
+        mockDoctors[1],
+        mockDoctors[2],
+      ];
+      const { el } = setup(doctors);
+
+      const cards = el.querySelectorAll('app-doctor-card');
+      expect(cards[0].querySelector('.vacation-conflict')).toBeTruthy();
+      expect(cards[1].querySelector('.vacation-conflict')).toBeNull();
+    });
+
+    describe('ausentes en el calendario y vacaciones desde el día', () => {
+      const month = String(new Date().getMonth() + 1).padStart(2, '0');
+      const shown = (dd: string) => `${year}-${month}-${dd}`;
+      const onVacation: Doctor[] = [
+        { ...mockDoctors[0], vacations: [{ start: shown('10'), end: shown('12') }] },
+        { ...mockDoctors[1], vacations: [{ start: shown('11'), end: shown('11') }] },
+        mockDoctors[2],
+      ];
+      const cellOf = (el: HTMLElement, dd: string) => el.querySelectorAll('app-calendar app-day-cell')[Number(dd) - 1] as HTMLElement;
+
+      function openDayDialog(fixture: { detectChanges(): void }, el: HTMLElement, dd: string) {
+        cellOf(el, dd).querySelector('.day-cell')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+        fixture.detectChanges();
+        const item = Array.from(el.querySelectorAll('app-day-context-menu .menu-item')).find(
+          (button) => button.textContent!.trim() === 'Vacaciones…',
+        ) as HTMLButtonElement;
+        item.click();
+        fixture.detectChanges();
+      }
+
+      it('muestra en cada día los ausentes por vacaciones del año mostrado', () => {
+        const { el } = setup(onVacation);
+
+        expect(cellOf(el, '10').querySelector('.absent-line')?.textContent?.trim()).toBe('Ausentes: Dr. Garcia');
+        expect(cellOf(el, '11').querySelector('.absent-line')?.textContent?.trim()).toBe('Ausentes: Dr. Garcia, Dr. Lopez');
+        expect(cellOf(el, '13').querySelector('.absent-line')).toBeNull();
+      });
+
+      it('el menú contextual abre el diálogo de vacaciones del día con quienes ya están ausentes marcados', () => {
+        const { fixture, el } = setup(onVacation);
+        openDayDialog(fixture, el, '11');
+
+        expect(el.querySelector('app-day-context-menu')).toBeNull();
+        const dialog = el.querySelector('app-day-vacations-dialog')!;
+        expect(dialog.querySelector('.dialog-title')?.textContent).toContain('Vacaciones del ');
+        expect((dialog.querySelector('#vac-doctor-doc-001') as HTMLInputElement).checked).toBe(true);
+        expect((dialog.querySelector('#vac-doctor-doc-002') as HTMLInputElement).checked).toBe(true);
+        expect((dialog.querySelector('#vac-doctor-doc-011') as HTMLInputElement).checked).toBe(false);
+      });
+
+      it('Guardar manda las vacaciones, cierra el diálogo y avisa del éxito', () => {
+        const { fixture, el, notifications } = setup(mockDoctors);
+        openDayDialog(fixture, el, '20');
+        (el.querySelector('#vac-doctor-doc-011') as HTMLInputElement).click();
+        const until = el.querySelector('#vac-until') as HTMLInputElement;
+        until.value = shown('22');
+        until.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        (el.querySelector('app-day-vacations-dialog .btn-submit') as HTMLButtonElement).click();
+
+        const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+        expect(req.request.method).toBe('PUT');
+        expect(req.request.body.doctors[2].vacations).toEqual([{ start: shown('20'), end: shown('22') }]);
+        req.flush({ id: 1, name: 'Equipo principal', doctors: req.request.body.doctors });
+        fixture.detectChanges();
+
+        expect(el.querySelector('app-day-vacations-dialog')).toBeNull();
+        expect(notifications.notifications().at(-1)).toEqual(
+          expect.objectContaining({ type: 'success', message: 'Vacaciones actualizadas.' }),
+        );
+        expect(cellOf(el, '21').querySelector('.absent-line')?.textContent?.trim()).toBe('Ausentes: Dr. Navarro');
+      });
+
+      it('si los días marcados coinciden con turnos ya asignados avisa con el número de conflictos', () => {
+        const { fixture, el, notifications } = setup(mockDoctors);
+        fixture.componentInstance.onContextMenuAction({ action: 'vacations', date: day('08-05') });
+        fixture.detectChanges();
+        (el.querySelector('#vac-doctor-doc-001') as HTMLInputElement).click();
+        const until = el.querySelector('#vac-until') as HTMLInputElement;
+        until.value = day('08-09');
+        until.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        (el.querySelector('app-day-vacations-dialog .btn-submit') as HTMLButtonElement).click();
+        const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+        req.flush({ id: 1, name: 'Equipo principal', doctors: req.request.body.doctors });
+        fixture.detectChanges();
+
+        expect(notifications.notifications().at(-1)).toEqual(
+          expect.objectContaining({
+            type: 'warning',
+            message:
+              'Vacaciones actualizadas. 3 turnos ya asignados coinciden con las vacaciones; para cubrirlos, arrastre a otro profesional sobre cada día.',
+          }),
+        );
+      });
+
+      it('si el servidor lo rechaza deja el diálogo abierto con el mensaje', () => {
+        const { fixture, el } = setup(mockDoctors);
+        openDayDialog(fixture, el, '20');
+        (el.querySelector('#vac-doctor-doc-001') as HTMLInputElement).click();
+        (el.querySelector('app-day-vacations-dialog .btn-submit') as HTMLButtonElement).click();
+        httpTesting
+          .expectOne('/api/v1/teams/1/doctors')
+          .flush({ message: 'Fecha no válida.' }, { status: 400, statusText: 'Bad Request' });
+        fixture.detectChanges();
+
+        expect(el.querySelector('app-day-vacations-dialog .field-error')?.textContent?.trim()).toBe(
+          'No se han podido guardar las vacaciones: Fecha no válida.',
+        );
+      });
+
+      it('Cancelar cierra el diálogo sin llamar al servidor', () => {
+        const { fixture, el } = setup(mockDoctors);
+        openDayDialog(fixture, el, '20');
+        (el.querySelector('app-day-vacations-dialog .btn-cancel') as HTMLButtonElement).click();
+        fixture.detectChanges();
+
+        expect(el.querySelector('app-day-vacations-dialog')).toBeNull();
+      });
+    });
+
+    describe('«Cargar lista» y vacaciones', () => {
+      const vac = [{ start: day('08-04'), end: day('08-06') }];
+      const current: Doctor[] = [
+        { ...mockDoctors[0], vacations: vac },
+        { ...mockDoctors[1], vacations: vac },
+        mockDoctors[2],
+      ];
+
+      it('avisa en la confirmación de las vacaciones que se borrarán (plural y singular) y no avisa si no hay', () => {
+        const { fixture, el } = setup(current);
+        const app = fixture.componentInstance;
+
+        app.onDoctorsFileLoaded({ fileName: 'a.csv', doctors: [mockDoctors[2]] });
+        fixture.detectChanges();
+        expect(el.querySelector('.confirm-dialog-backdrop')?.textContent).toContain(
+          'conservan sus profesionales hasta que los regenere. Se borrarán las vacaciones de 2 profesionales que no están en la lista nueva. ¿Desea continuar?',
+        );
+
+        app.onDoctorsFileLoaded({ fileName: 'b.csv', doctors: [mockDoctors[0], mockDoctors[2]] });
+        fixture.detectChanges();
+        expect(el.querySelector('.confirm-dialog-backdrop')?.textContent).toContain(
+          ' Se borrarán las vacaciones de 1 profesional que no está en la lista nueva. ¿Desea continuar?',
+        );
+
+        app.onDoctorsFileLoaded({ fileName: 'c.csv', doctors: current.map(({ vacations, ...d }) => d) });
+        fixture.detectChanges();
+        expect(el.querySelector('.confirm-dialog-backdrop')?.textContent).not.toContain('Se borrarán las vacaciones');
+      });
+
+      it('al confirmar conserva las vacaciones de quien coincide en id y nombre', () => {
+        const { fixture, el } = setup(current);
+        const uploaded: Doctor[] = [
+          { id: 'doc-001', name: 'Dr. Garcia', department: 'Otro', rota_type: 'AP' },
+          { id: 'doc-002', name: 'Dr. Lopez Distinto', department: 'Pediatria', rota_type: 'AC' },
+        ];
+        fixture.componentInstance.onDoctorsFileLoaded({ fileName: 'a.csv', doctors: uploaded });
+        fixture.detectChanges();
+        (el.querySelector('.confirm-dialog-backdrop .btn-confirm') as HTMLButtonElement).click();
+
+        const req = httpTesting.expectOne('/api/v1/teams/1/doctors');
+        expect(req.request.body.doctors).toEqual([{ ...uploaded[0], vacations: vac }, uploaded[1]]);
+        req.flush({ id: 1, name: 'Equipo principal', doctors: req.request.body.doctors });
+      });
+    });
+  });
 });

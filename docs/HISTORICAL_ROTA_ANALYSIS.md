@@ -184,7 +184,7 @@ Las adiciones de `+7h`, `+12h`, `+21h` en los totales mensuales muestran que los
 
 ### 6. La gestión de vacaciones es ad hoc
 
-La cobertura de vacaciones se gestiona mediante médicos sustitutos (VAC/, J/) en lugar de redistribuir entre el grupo restante. Esto sugiere una futura funcionalidad: generación con conciencia de vacaciones que excluya médicos para rangos de fechas o inserte sustitutos nombrados.
+La cobertura de vacaciones se gestiona mediante médicos sustitutos (VAC/, J/) en lugar de redistribuir entre el grupo restante. Esto sugiere una futura funcionalidad: generación con conciencia de vacaciones que excluya médicos para rangos de fechas o inserte sustitutos nombrados. *Nota: la parte de excluir médicos por rangos de fechas ya existe (vacaciones por profesional, ver `PRD.md` 3.12 y `ALGORITHM.md`); los sustitutos nombrados siguen sin modelarse.*
 
 ### 7. Los cambios de grupo ocurren a mitad del año
 
@@ -228,7 +228,7 @@ Los patrones son llamativamente consistentes en ambos centros a pesar de las dif
 Basándose en este análisis, posibles mejoras futuras a explorar:
 
 - **Modelado de AC en guardia con contrato especial** — si se necesita en el futuro, modelar el contrato exclusivo de guardia de Atención Continuada explícitamente como su propio modo de planificación, en lugar de integrarlo en la rota AC estándar
-- **Generación con conciencia de vacaciones** — aceptar rangos de fechas donde los médicos no están disponibles, insertar automáticamente sustitutos
+- **Generación con conciencia de vacaciones** — aceptar rangos de fechas donde los médicos no están disponibles, insertar automáticamente sustitutos (hecho en parte: los rangos de vacaciones ya se aceptan, ver `PRD.md` 3.12; los sustitutos automáticos no)
 - **Regeneración a mitad de año** — gestionar cambios de grupo (incorporaciones/salidas) sin reconstruir todo el año
 - **Seguimiento de ajustes manuales** — registrar y mostrar los ajustes de horas post-generación (el patrón +7h, +12h)
 - **Optimización para grupos pequeños** — garantizar que el algoritmo degrada graciosamente a una rotación simple para grupos de 3-4, ya que eso coincide con la línea de base del mundo real

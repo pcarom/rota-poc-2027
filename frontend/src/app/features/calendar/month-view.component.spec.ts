@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MonthViewComponent } from './month-view.component';
 import { MergedDayAssignment } from '../../core/models/rota.model';
+import { Doctor } from '../../core/models/doctor.model';
 
 describe('MonthViewComponent', () => {
   let component: MonthViewComponent;
@@ -117,5 +118,20 @@ describe('MonthViewComponent', () => {
     dayCells[14].click();
 
     expect(spy).toHaveBeenCalledWith('2026-01-15');
+  });
+
+  it('pasa a cada celda los ausentes de su fecha', () => {
+    const ruiz: Doctor = { id: 'doc-050', name: 'Dr. Ruiz', department: 'Medicina General', rota_type: 'AC' };
+    fixture.componentRef.setInput('month', 1);
+    fixture.componentRef.setInput('year', 2026);
+    fixture.componentRef.setInput('assignments', []);
+    fixture.componentRef.setInput('absentByDate', new Map([['2026-01-15', [ruiz]]]));
+    fixture.detectChanges();
+
+    const lines = fixture.nativeElement.querySelectorAll('.absent-line');
+    expect(lines.length).toBe(1);
+    expect(lines[0].textContent.trim()).toBe('Ausentes: Dr. Ruiz');
+    const cells = fixture.nativeElement.querySelectorAll('app-day-cell');
+    expect(cells[14].querySelector('.absent-line')).toBe(lines[0]);
   });
 });

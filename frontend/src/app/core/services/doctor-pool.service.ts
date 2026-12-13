@@ -1,9 +1,10 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
-import { Doctor, RotaType } from '../models/doctor.model';
+import { Doctor, RotaType, VacationRange } from '../models/doctor.model';
 import { Team } from '../models/team.model';
 import { TeamsService } from './teams.service';
+import { daysBetween, daysToRanges, vacationDays, vacationDaysInYear } from '../utils/vacations';
 
 /** Lista inicial con la que empieza un equipo sin médicos (también el «Equipo principal»). */
 const SEED_DOCTORS_URL = 'assets/doctors.json';
@@ -79,6 +80,40 @@ export class DoctorPoolService {
     );
   }
 
+  /**
+   * Guarda las vacaciones del profesional en el año indicado. Los periodos de otros años
+   * se conservan; los que cruzan el límite del año se recortan al lado que queda fuera.
+   */
+  setVacations(doctorId: string, rangesInYear: VacationRange[], year: number): Observable<Team> {
+    const target = this.doctors().find((d) => d.id === doctorId);
+    if (!target) {
+      throw new Error(`No existe el profesional ${doctorId}`);
+    }
+    const days = vacationDaysInYear(rangesInYear, year);
+    for (const day of vacationDays(target.vacations ?? [])) {
+      if (!day.startsWith(`${year}-`)) days.add(day);
+    }
+    return this.saveVacations(new Map([[doctorId, daysToRanges(days)]]));
+  }
+
+  /**
+   * Vacaciones desde el menú de un día: los profesionales marcados quedan de vacaciones de `date`
+   * a `until` (o sólo `date`); a los demás que lo estaban se les quitan esos días.
+   */
+  setDayVacations(date: string, until: string | null, doctorIds: string[]): Observable<Team> {
+    const span = [...daysBetween(date, until ?? date)];
+    const marked = new Set(doctorIds);
+    const updated = new Map<string, VacationRange[]>();
+    for (const doctor of this.doctors()) {
+      const days = vacationDays(doctor.vacations ?? []);
+      const isMarked = marked.has(doctor.id);
+      if (!isMarked && !days.has(date)) continue;
+      span.forEach((day) => (isMarked ? days.add(day) : days.delete(day)));
+      updated.set(doctor.id, daysToRanges(days));
+    }
+    return this.saveVacations(updated);
+  }
+
   /** Olvida el orden de generación y devuelve cada grupo a su orden original. */
   resetOrder(): void {
     this.forgetSavedOrder();
@@ -98,6 +133,22 @@ export class DoctorPoolService {
 
   getDoctorsByType(rotaType: RotaType): Doctor[] {
     return this.doctors().filter((d) => d.rota_type === rotaType);
+  }
+
+  /** Guarda la lista del equipo en su orden original con las vacaciones indicadas (por id). */
+  private saveVacations(updated: Map<string, VacationRange[]>): Observable<Team> {
+    const byId = new Map(this.doctors().map((d) => [d.id, d]));
+    const list = this.originalOrder.map((id) => {
+      const doctor = byId.get(id)!;
+      return { ...doctor, vacations: updated.get(id) ?? doctor.vacations ?? [] };
+    });
+    return this.teamsService.setDoctors(this.requireTeamId(), list).pipe(
+      tap(() =>
+        this.doctors.update((current) =>
+          current.map((d) => (updated.has(d.id) ? { ...d, vacations: updated.get(d.id)! } : d)),
+        ),
+      ),
+    );
   }
 
   private setDoctors(docs: Doctor[]): void {

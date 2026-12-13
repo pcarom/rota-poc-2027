@@ -758,3 +758,120 @@ describe('generateRotas — orden del grupo', () => {
     });
   });
 });
+
+describe('generateRotas: vacaciones', () => {
+  const days2026 = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const datesFrom = (startIso: string, count: number): string[] =>
+    Array.from({ length: count }, (_, i) => addDays(startIso, i));
+  const vacationsOf = (entries: Record<string, string[]>): Map<string, Set<string>> =>
+    new Map(Object.entries(entries).map(([doctorId, dates]) => [doctorId, new Set(dates)]));
+  const onVacationAssignments = (rota: RotaSchedule, vacations: Map<string, Set<string>>) =>
+    rota.schedule.flatMap((day) =>
+      day.doctors
+        .filter((ref) => vacations.get(ref.doctorId)?.has(toIsoDate(day.date)))
+        .map((ref) => `${toIsoDate(day.date)} ${ref.doctorId} ${ref.role}`),
+    );
+
+  it('todo el año: nadie tiene guardia AC, guardia AP ni refuerzo (AP o AC) en sus días de vacaciones', () => {
+    const vacations = vacationsOf({
+      ...Object.fromEntries(AC_POOL_4.map((doctor, index) => [doctor.id, datesFrom(`2026-0${index * 2 + 2}-03`, 15)])),
+      ...Object.fromEntries(AP_POOL_17.map((doctor, index) => [doctor.id, datesFrom(addDays('2026-01-05', index * 20), 15)])),
+    });
+    const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, undefined, undefined, vacations);
+
+    expect(onVacationAssignments(ac, vacations)).toEqual([]);
+    expect(onVacationAssignments(ap, vacations)).toEqual([]);
+    expect(ac.schedule.some((day) => day.doctors.some((ref) => ref.role === 'refuerzo'))).toBe(true);
+    // Siempre hay alguien disponible: cada día sigue con su guardia AC, su guardia AP y sus refuerzos.
+    for (const [index, day] of ac.schedule.entries()) {
+      const apDay = ap.schedule[index];
+      expect(day.doctors.filter((ref) => ref.role === 'guardia')).toHaveLength(1);
+      expect(apDay.doctors.filter((ref) => ref.role === 'guardia')).toHaveLength(1);
+      expect(
+        [...day.doctors, ...apDay.doctors].filter((ref) => ref.role === 'refuerzo').length,
+      ).toBe(refuerzosForDay(days2026[index], days2026[index - 1], DEFAULT_SHIFT_CONFIG));
+    }
+    expect(ac.warnings.join(' ')).not.toMatch(/sin cubrir/);
+    expect(ap.warnings.join(' ')).not.toMatch(/sin cubrir/);
+  });
+
+  it('planAcRefuerzos no pone un refuerzo AC en un día de vacaciones del profesional', () => {
+    const plain = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG);
+    const acRefuerzos = plain.ac.schedule.flatMap((day) =>
+      day.doctors.filter((ref) => ref.role === 'refuerzo').map((ref) => ({ date: toIsoDate(day.date), doctorId: ref.doctorId })),
+    );
+    const { date, doctorId } = acRefuerzos[0];
+    const vacations = vacationsOf({ [doctorId]: [date] });
+
+    const { ac } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, undefined, undefined, vacations);
+
+    expect(ac.schedule.find((day) => toIsoDate(day.date) === date)!.doctors.map((ref) => ref.doctorId)).not.toContain(doctorId);
+  });
+
+  it('avisa, en singular, del turno AC que queda sin cubrir cuando todo el grupo está de vacaciones', () => {
+    const vacations = vacationsOf(Object.fromEntries(AC_POOL_4.map((doctor) => [doctor.id, ['2026-08-04']])));
+    const { ac, ap } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, undefined, undefined, vacations);
+
+    expect(ac.schedule.find((day) => toIsoDate(day.date) === '2026-08-04')!.doctors).toEqual([]);
+    expect(ac.warnings).toContain(
+      'Queda 1 turno de AC sin cubrir porque no hay profesionales disponibles por vacaciones: 2026-08-04 (guardia).',
+    );
+    expect(ap.warnings.join(' ')).not.toMatch(/sin cubrir/);
+  });
+
+  it('avisa, en plural y por fecha, de los turnos sin cubrir, y no lo atribuye al tamaño del grupo', () => {
+    const vacations = vacationsOf(
+      Object.fromEntries(AC_POOL_4.map((doctor) => [doctor.id, datesFrom('2026-08-03', 30)])),
+    );
+    const { ac } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, undefined, undefined, vacations);
+
+    const dates = datesFrom('2026-08-03', 30).map((date) => `${date} (guardia)`).join(', ');
+    expect(ac.warnings).toContain(
+      `Quedan 30 turnos de AC sin cubrir porque no hay profesionales disponibles por vacaciones: ${dates}.`,
+    );
+    // Faltan horas por las vacaciones, no porque el grupo sea demasiado grande para la cobertura del año.
+    // Treinta días sin cubrir bastan para que las horas asignadas queden por debajo del objetivo del grupo.
+    expect(ac.warnings).toContainEqual(expect.stringMatching(/^4 profesionales quedan por debajo del mínimo de 1620h/));
+    expect(ac.warnings.join(' ')).not.toMatch(/demasiado grande/);
+  });
+
+  it('el hueco de un refuerzo AP queda al final del día, con la guardia cubierta, y se avisa como refuerzo', () => {
+    // Siete de los ocho AP de vacaciones el martes 4 de agosto: sólo queda uno para la guardia.
+    const vacations = vacationsOf(Object.fromEntries(AP_POOL_8.slice(1).map((doctor) => [doctor.id, ['2026-08-04']])));
+    const rota = generateRota(YEAR_2026, 'AP', AP_POOL_8, days2026, DEFAULT_SHIFT_CONFIG, undefined, vacations);
+
+    const day = rota.schedule.find((entry) => toIsoDate(entry.date) === '2026-08-04')!;
+    expect(day.doctors).toEqual([expect.objectContaining({ doctorId: AP_POOL_8[0].id, role: 'guardia' })]);
+    expect(rota.warnings).toContain(
+      'Queda 1 turno de AP sin cubrir porque no hay profesionales disponibles por vacaciones: 2026-08-04 (refuerzo).',
+    );
+    expect(rota.stats.doctors.find((doctor) => doctor.doctorId === AP_POOL_8[0].id)!.totalHours).toBeGreaterThan(0);
+  });
+
+  it('el año siguiente continúa aunque los últimos días del anterior quedaran sin cubrir', () => {
+    const days2025 = classifyYear(2025, new Set(), DEFAULT_SHIFT_CONFIG);
+    const vacations = vacationsOf(Object.fromEntries(AC_POOL_4.map((doctor) => [doctor.id, ['2025-12-30', '2025-12-31']])));
+    const first = generateRotas(2025, AC_POOL_4, AP_POOL_17, days2025, DEFAULT_SHIFT_CONFIG, undefined, undefined, vacations);
+    const previousYear: PreviousYear = {
+      days: days2025,
+      ac: {
+        poolOrder: AC_POOL_4,
+        assignments: first.ac.schedule.flatMap((day) =>
+          day.doctors.map((ref) => ({ date: toIsoDate(day.date), doctorId: ref.doctorId, role: ref.role ?? 'guardia' })),
+        ),
+      },
+    };
+
+    const second = generateRotas(
+      YEAR_2026, AC_POOL_4, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, days2025[days2025.length - 1], previousYear,
+    );
+
+    const lastGuardia = first.ac.schedule
+      .find((day) => toIsoDate(day.date) === '2025-12-29')!
+      .doctors.find((ref) => ref.role === 'guardia')!.doctorId;
+    const order = AC_POOL_4.map((doctor) => doctor.id);
+    expect(second.ac.schedule[0].doctors.find((ref) => ref.role === 'guardia')!.doctorId).toBe(
+      order[(order.indexOf(lastGuardia) + 1) % order.length],
+    );
+  });
+});

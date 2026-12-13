@@ -15,6 +15,7 @@ import { ASSIGNMENT_METHOD } from '../scheduling/single-wheel';
 import { ShiftDetails, refuerzoShiftDetails } from '../scheduling/shifts';
 import { PreviousYear, PreviousYearRota } from '../scheduling/continuation';
 import { DoctorInput, RotaSchedule, ShiftRole } from '../scheduling/scheduling.types';
+import { vacationDaysForYear } from '../scheduling/vacations';
 import { AddDoctorDto } from './dto/add-doctor.dto';
 import { GenerateRotaDto } from './dto/generate-rota.dto';
 import { ReplaceDoctorDto } from './dto/replace-doctor.dto';
@@ -58,6 +59,7 @@ export class RotaService {
 
     const teamId = await this.teamsService.resolveTeamId(request.team_id);
     const shiftConfig = await this.teamsService.shiftConfigOf(teamId);
+    const vacations = vacationDaysForYear(await this.teamsService.doctorsOf(teamId), request.year);
     const previousRotas = await this.loadPreviousYearRotas(teamId, request.year - 1);
 
     try {
@@ -85,6 +87,7 @@ export class RotaService {
         shiftConfig,
         dayBeforeYear,
         previousYear,
+        vacations,
       );
 
       const persisted = await this.dataSource.transaction(async (manager) => [
@@ -246,6 +249,7 @@ export class RotaService {
 
       const rota = await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, rotaType);
       this.assertInPool(rota, request.new_doctor_id);
+      await this.assertNotOnVacation(resolvedTeamId, request.new_doctor_id, request.date);
 
       const oldRota = crossGroupShift
         ? await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, oldRotaType)
@@ -307,6 +311,7 @@ export class RotaService {
 
       const rota = await this.findRotaForEdit(rotaRepository, resolvedTeamId, year, rotaType);
       this.assertInPool(rota, request.doctor_id);
+      await this.assertNotOnVacation(resolvedTeamId, request.doctor_id, request.date);
 
       const dayAssignments = rota.assignments.filter((candidate) => candidate.date === request.date);
       if (dayAssignments.length === 0) {
@@ -348,6 +353,14 @@ export class RotaService {
   private assertInPool(rota: RotaEntity, doctorId: string): void {
     if (!(rota.pool as DoctorInput[]).some((doctor) => doctor.id === doctorId)) {
       throw new BadRequestException(`El profesional ${doctorId} no pertenece al grupo original.`);
+    }
+  }
+
+  /** Un médico que ya no está en la lista del equipo no tiene vacaciones que comprobar. */
+  private async assertNotOnVacation(teamId: number, doctorId: string, date: string): Promise<void> {
+    const doctor = (await this.teamsService.doctorsOf(teamId)).find((candidate) => candidate.id === doctorId);
+    if (doctor?.vacations?.some(({ start, end }) => start <= date && date <= end)) {
+      throw new BadRequestException(`El profesional ${doctor.name} está de vacaciones el ${date}.`);
     }
   }
 

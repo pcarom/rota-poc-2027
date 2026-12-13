@@ -2,6 +2,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { DayCellComponent, ReplacementEvent } from './day-cell.component';
 import { MonthViewComponent } from './month-view.component';
 import { MergedDayAssignment } from '../../core/models/rota.model';
+import { Doctor } from '../../core/models/doctor.model';
 
 @Component({
   selector: 'app-calendar',
@@ -56,6 +57,7 @@ import { MergedDayAssignment } from '../../core/models/rota.model';
             [manualHolidayDates]="manualHolidayDates()"
             [allHolidayDates]="allHolidayDates()"
             [specialHolidayDates]="specialHolidayDates()"
+            [absentByDate]="absentByDate()"
             (doctorDropped)="doctorDropped.emit($event)"
             (doctorClicked)="onDoctorClicked($event)"
             (daySelected)="showDayView($event)"
@@ -76,6 +78,7 @@ import { MergedDayAssignment } from '../../core/models/rota.model';
                 [date]="selectedDate()"
                 [zoomable]="false"
                 [isSpecialHoliday]="specialHolidayDates().has(selectedDate())"
+                [absent]="absentByDate().get(selectedDate()) ?? []"
                 (doctorDropped)="doctorDropped.emit($event)"
                 (doctorClicked)="onDoctorClicked($event)"
               />
@@ -360,6 +363,7 @@ export class CalendarComponent {
   readonly manualHolidayDates = input<ReadonlySet<string>>(new Set<string>());
   readonly allHolidayDates = input<ReadonlySet<string>>(new Set<string>());
   readonly specialHolidayDates = input<ReadonlySet<string>>(new Set<string>());
+  readonly absentByDate = input<ReadonlyMap<string, readonly Doctor[]>>(new Map());
   readonly yearChange = output<number>();
   readonly doctorDropped = output<ReplacementEvent>();
   readonly doctorFilterChanged = output<string | null>();

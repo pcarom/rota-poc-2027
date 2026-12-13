@@ -1,6 +1,7 @@
 import { Component, input, output, computed } from '@angular/core';
-import { DayCellComponent, ReplacementEvent } from './day-cell.component';
+import { DayCellComponent, NO_ABSENT, ReplacementEvent } from './day-cell.component';
 import { MergedDayAssignment } from '../../core/models/rota.model';
+import { Doctor } from '../../core/models/doctor.model';
 
 export interface DayContextMenuEvent {
   date: string;
@@ -35,6 +36,7 @@ export interface DayContextMenuEvent {
               [date]="cell.date"
               [isManualHoliday]="cell.isManualHoliday"
               [isSpecialHoliday]="cell.isSpecialHoliday"
+              [absent]="cell.absent"
               (doctorDropped)="doctorDropped.emit($event)"
               (doctorClicked)="doctorClicked.emit($event)"
               (daySelected)="daySelected.emit($event)"
@@ -101,6 +103,7 @@ export class MonthViewComponent {
   readonly manualHolidayDates = input<ReadonlySet<string>>(new Set<string>());
   readonly allHolidayDates = input<ReadonlySet<string>>(new Set<string>());
   readonly specialHolidayDates = input<ReadonlySet<string>>(new Set<string>());
+  readonly absentByDate = input<ReadonlyMap<string, readonly Doctor[]>>(new Map());
 
   readonly doctorDropped = output<ReplacementEvent>();
   readonly doctorClicked = output<{ doctor_id: string; doctor_name: string }>();
@@ -143,6 +146,7 @@ export class MonthViewComponent {
       date: string;
       isManualHoliday: boolean;
       isSpecialHoliday: boolean;
+      absent: readonly Doctor[];
     }> = [];
     const offset = this.firstDayOffset();
     const total = this.daysInMonth();
@@ -150,9 +154,10 @@ export class MonthViewComponent {
     const manualHolidays = this.manualHolidayDates();
     const allHolidays = this.allHolidayDates();
     const specialHolidays = this.specialHolidayDates();
+    const absentByDate = this.absentByDate();
 
     for (let i = 0; i < offset; i++) {
-      cells.push({ key: `empty-${i}`, day: 0, assignment: null, dayType: 'weekday', date: '', isManualHoliday: false, isSpecialHoliday: false });
+      cells.push({ key: `empty-${i}`, day: 0, assignment: null, dayType: 'weekday', date: '', isManualHoliday: false, isSpecialHoliday: false, absent: NO_ABSENT });
     }
 
     for (let d = 1; d <= total; d++) {
@@ -171,6 +176,7 @@ export class MonthViewComponent {
         date: dateStr,
         isManualHoliday,
         isSpecialHoliday: specialHolidays.has(dateStr),
+        absent: absentByDate.get(dateStr) ?? NO_ABSENT,
       });
     }
 

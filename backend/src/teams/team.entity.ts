@@ -2,6 +2,7 @@ import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, Unique } from
 
 import { RotaType } from '../scheduling/scheduling.types';
 import { ShiftConfig } from '../scheduling/shift-config';
+import { VacationRange } from '../scheduling/vacations';
 
 const isSqlJs = (process.env.DB_TYPE ?? '') === 'sqljs';
 
@@ -11,6 +12,8 @@ export interface TeamDoctor {
   name: string;
   department: string;
   rota_type: RotaType;
+  /** Ausente en los equipos guardados antes de existir las vacaciones: equivale a `[]`. */
+  vacations?: VacationRange[];
 }
 
 /** Equipo: un nombre, su lista de médicos y sus propios cuadrantes AC y AP por año. */
