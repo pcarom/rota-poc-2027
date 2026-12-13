@@ -1,6 +1,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
+import { moveItemInArray } from '@angular/cdk/drag-drop';
 import { Doctor, RotaType, VacationRange } from '../models/doctor.model';
 import { Team } from '../models/team.model';
 import { TeamsService } from './teams.service';
@@ -14,17 +15,11 @@ export class DoctorPoolService {
   private readonly http = inject(HttpClient);
   private readonly teamsService = inject(TeamsService);
 
-  /** Médicos del equipo cargado, en el orden en que se muestran */
+  /** Médicos del equipo cargado, en el orden guardado de la lista del equipo */
   readonly doctors = signal<Doctor[]>([]);
 
   /** Equipo cuyos médicos están cargados */
   private teamId: number | null = null;
-
-  /** Último orden de generación de cada grupo; se reaplica si los médicos llegan después. */
-  private readonly savedOrder: Partial<Record<RotaType, string[]>> = {};
-
-  /** Ids en el orden original (el de la lista del equipo), al que vuelve `resetOrder`. */
-  private originalOrder: string[] = [];
 
   readonly acDoctors = computed(() =>
     this.doctors().filter((d) => d.rota_type === 'AC')
@@ -40,7 +35,6 @@ export class DoctorPoolService {
    */
   loadTeam(team: Team): void {
     this.teamId = team.id;
-    this.forgetSavedOrder();
     if (team.doctors.length > 0) {
       this.setDoctors(team.doctors);
       return;
@@ -61,23 +55,31 @@ export class DoctorPoolService {
   /** Sustituye la lista de médicos del equipo cargado (p. ej. la de un fichero subido). */
   replaceDoctors(doctors: Doctor[]): Observable<Team> {
     return this.teamsService.setDoctors(this.requireTeamId(), doctors).pipe(
-      tap((team) => {
-        this.forgetSavedOrder();
-        this.setDoctors(team.doctors);
-      }),
+      tap((team) => this.setDoctors(team.doctors)),
     );
   }
 
   /** Añade un médico a la lista del equipo cargado y lo guarda. */
   addDoctor(doctor: Doctor): Observable<Team> {
-    const byId = new Map(this.doctors().map((d) => [d.id, d]));
-    const list = [...this.originalOrder.map((id) => byId.get(id)!), doctor];
+    const list = [...this.doctors(), doctor];
     return this.teamsService.setDoctors(this.requireTeamId(), list).pipe(
-      tap(() => {
-        this.originalOrder.push(doctor.id);
-        this.doctors.update((current) => [...current, doctor]);
-      }),
+      tap(() => this.doctors.set(list)),
     );
+  }
+
+  /**
+   * Mueve un profesional dentro de su grupo (índices del orden mostrado) y guarda el nuevo orden
+   * en la lista del equipo. El cambio se aplica al momento; si el guardado falla, el llamador
+   * debe recargar el equipo.
+   */
+  moveDoctor(rotaType: RotaType, previousIndex: number, currentIndex: number): Observable<Team> {
+    const group = this.getDoctorsByType(rotaType);
+    moveItemInArray(group, previousIndex, currentIndex);
+    let next = 0;
+    // El grupo ocupa sus mismos huecos en la lista del equipo; el otro grupo no se mueve.
+    const list = this.doctors().map((d) => (d.rota_type === rotaType ? group[next++] : d));
+    this.doctors.set(list);
+    return this.teamsService.setDoctors(this.requireTeamId(), list);
   }
 
   /**
@@ -114,34 +116,13 @@ export class DoctorPoolService {
     return this.saveVacations(updated);
   }
 
-  /** Olvida el orden de generación y devuelve cada grupo a su orden original. */
-  resetOrder(): void {
-    this.forgetSavedOrder();
-    for (const rotaType of ['AC', 'AP'] as RotaType[]) {
-      this.sortGroup(rotaType, this.originalOrder);
-    }
-  }
-
-  /**
-   * Reordena los médicos del grupo según `orderedIds` (el orden con que se generó
-   * el cuadrante). Los que no aparecen en la lista conservan su orden y van al final.
-   */
-  applyOrder(rotaType: RotaType, orderedIds: string[]): void {
-    this.savedOrder[rotaType] = orderedIds;
-    this.sortGroup(rotaType, orderedIds);
-  }
-
   getDoctorsByType(rotaType: RotaType): Doctor[] {
     return this.doctors().filter((d) => d.rota_type === rotaType);
   }
 
-  /** Guarda la lista del equipo en su orden original con las vacaciones indicadas (por id). */
+  /** Guarda la lista del equipo con las vacaciones indicadas (por id). */
   private saveVacations(updated: Map<string, VacationRange[]>): Observable<Team> {
-    const byId = new Map(this.doctors().map((d) => [d.id, d]));
-    const list = this.originalOrder.map((id) => {
-      const doctor = byId.get(id)!;
-      return { ...doctor, vacations: updated.get(id) ?? doctor.vacations ?? [] };
-    });
+    const list = this.doctors().map((d) => ({ ...d, vacations: updated.get(d.id) ?? d.vacations ?? [] }));
     return this.teamsService.setDoctors(this.requireTeamId(), list).pipe(
       tap(() =>
         this.doctors.update((current) =>
@@ -153,16 +134,6 @@ export class DoctorPoolService {
 
   private setDoctors(docs: Doctor[]): void {
     this.doctors.set(docs);
-    this.originalOrder = docs.map((d) => d.id);
-    for (const rotaType of Object.keys(this.savedOrder) as RotaType[]) {
-      this.sortGroup(rotaType, this.savedOrder[rotaType] ?? []);
-    }
-  }
-
-  private forgetSavedOrder(): void {
-    for (const rotaType of Object.keys(this.savedOrder) as RotaType[]) {
-      delete this.savedOrder[rotaType];
-    }
   }
 
   private requireTeamId(): number {
@@ -170,17 +141,5 @@ export class DoctorPoolService {
       throw new Error('No hay ningún equipo cargado');
     }
     return this.teamId;
-  }
-
-  private sortGroup(rotaType: RotaType, orderedIds: string[]): void {
-    const position = new Map(orderedIds.map((id, index) => [id, index]));
-    this.doctors.update((current) => {
-      const sorted = current
-        .filter((d) => d.rota_type === rotaType)
-        .sort((a, b) => (position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity));
-      // Cada médico del grupo ocupa el hueco que dejó otro del mismo grupo en la lista global.
-      let next = 0;
-      return current.map((d) => (d.rota_type === rotaType ? sorted[next++] : d));
-    });
   }
 }

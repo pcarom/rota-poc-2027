@@ -31,6 +31,13 @@ export interface DayRefuerzo {
               (click)="choose(doc, rotaType())"
             >Sustituir a {{ doc.doctor_name }} en la guardia {{ rotaType() }}</button>
           }
+          @if (acCover(); as cover) {
+            <button
+              class="btn-doctor"
+              data-testid="replace-ac-cover-option"
+              (click)="choose(cover, 'AP')"
+            >Sustituir a {{ cover.doctor_name }} en la guardia AC</button>
+          }
           @for (ref of refuerzos(); track ref.doctor.doctor_id) {
             <button
               class="btn-doctor"
@@ -151,6 +158,8 @@ export class ReplaceDoctorDialogComponent {
   readonly rotaType = input.required<RotaType>();
   /** Guardia de su grupo ese día; null si no hay ninguna que sustituir */
   readonly guardia = input<DoctorRef | null>(null);
+  /** Profesional AP que cubre la guardia AC ese día; null si no hay cobertura */
+  readonly acCover = input<DoctorRef | null>(null);
   /** Todos los refuerzos del día, de AP y de AC */
   readonly refuerzos = input<DayRefuerzo[]>([]);
 

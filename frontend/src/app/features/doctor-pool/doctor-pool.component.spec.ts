@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { DoctorPoolComponent } from './doctor-pool.component';
 import { Doctor } from '../../core/models/doctor.model';
 
@@ -134,6 +135,43 @@ describe('DoctorPoolComponent', () => {
     const tabs = fixture.nativeElement.querySelectorAll('.tab-btn');
     tabs[1].click(); // Click AP tab
     expect(spy).toHaveBeenCalledWith('AP');
+  });
+
+  describe('reordenar profesionales', () => {
+    const dropEvent = (previousIndex: number, currentIndex: number, sameList = true) => {
+      const list = {};
+      return {
+        previousIndex,
+        currentIndex,
+        container: list,
+        previousContainer: sameList ? list : {},
+      } as unknown as CdkDragDrop<unknown>;
+    };
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('doctors', mockDoctors);
+      fixture.componentRef.setInput('activeTab', 'AC');
+      fixture.detectChanges();
+    });
+
+    it('emite doctorMoved con los índices al soltar en la misma lista', () => {
+      const spy = vi.fn();
+      component.doctorMoved.subscribe(spy);
+
+      component.onListDropped(dropEvent(0, 2));
+
+      expect(spy).toHaveBeenCalledWith({ previousIndex: 0, currentIndex: 2 });
+    });
+
+    it('no emite si el índice no cambia o si viene de otra lista', () => {
+      const spy = vi.fn();
+      component.doctorMoved.subscribe(spy);
+
+      component.onListDropped(dropEvent(1, 1));
+      component.onListDropped(dropEvent(0, 2, false));
+
+      expect(spy).not.toHaveBeenCalled();
+    });
   });
 
   it('should emit addDoctor event when Add Doctor clicked', () => {

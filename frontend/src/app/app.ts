@@ -18,7 +18,7 @@ import { TeamsService } from './core/services/teams.service';
 import { extractErrorMessage } from './core/http-error';
 import { Doctor, RotaType, VacationRange } from './core/models/doctor.model';
 import { daysBetween, mergeUploadedVacations, vacationDaysInYear } from './core/utils/vacations';
-import { DayAssignment, GeneratedStrategy, DoctorStats, DoctorRef, MergedDayAssignment, ReplaceRequest, RotaResponse, isOwnGuardia } from './core/models/rota.model';
+import { DayAssignment, GeneratedStrategy, DoctorStats, DoctorRef, MergedDayAssignment, ReplaceRequest, RotaResponse, isAcCover, isOwnGuardia } from './core/models/rota.model';
 import { ReplacementEvent } from './features/calendar/day-cell.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CdkDropListGroup } from '@angular/cdk/drag-drop';
@@ -173,8 +173,13 @@ export class App implements OnInit {
   protected readonly pendingGuardia = computed<DoctorRef | null>(() => {
     const pending = this.pendingReplacement();
     if (!pending) return null;
-    // La cobertura de una guardia AC (`guardia_ac`) no se ofrece aquí: el diálogo sólo admite una guardia por grupo
     return this.sectionDoctors(this.activePoolTab(), pending).find(isOwnGuardia) ?? null;
+  });
+  /** Profesional AP que cubre la guardia AC del día; sólo en la pestaña AP */
+  protected readonly pendingAcCover = computed<DoctorRef | null>(() => {
+    const pending = this.pendingReplacement();
+    if (!pending || this.activePoolTab() !== 'AP') return null;
+    return pending.apDoctors.find(isAcCover) ?? null;
   });
   /** Refuerzos del día de los dos grupos: el bloque de refuerzo es común */
   protected readonly pendingRefuerzos = computed<DayRefuerzo[]>(() => {
@@ -546,9 +551,26 @@ export class App implements OnInit {
     });
   }
 
+  onDoctorMoved(move: { previousIndex: number; currentIndex: number }): void {
+    this.doctorPoolService.moveDoctor(this.activePoolTab(), move.previousIndex, move.currentIndex).subscribe({
+      error: (err) => {
+        console.error('Failed to save doctor order', err);
+        this.notificationService.show(
+          this.extractErrorMessage(err, 'No se ha podido guardar el orden de los profesionales'),
+          'error'
+        );
+        // Recarga la lista guardada del equipo para no dejar un orden que no existe en el servidor.
+        const team = this.teamsService.selectedTeam();
+        if (team) this.doctorPoolService.loadTeam(team);
+      },
+    });
+  }
+
   onDoctorDropped(event: ReplacementEvent): void {
     const assignedDoctors = this.sectionDoctors(this.activePoolTab(), event);
-    if (assignedDoctors.length === 0) {
+    // Un día cuya guardia AC cubre un AP no tiene filas AC, pero un AC puede sustituir o añadirse al refuerzo.
+    const acDayCoveredByAp = this.activePoolTab() === 'AC' && event.apDoctors.some(isAcCover);
+    if (assignedDoctors.length === 0 && !acDayCoveredByAp) {
       this.notificationService.show(
         'No hay ninguna sustitución disponible para ese profesional en este día.',
         'warning'
@@ -689,14 +711,9 @@ export class App implements OnInit {
     this.apStats.set([]);
     this.hasAcRota.set(false);
     this.hasApRota.set(false);
-    // Sin cuadrante no hay orden de generación que mostrar: se vuelve al original.
-    this.doctorPoolService.resetOrder();
   }
 
   private applyRota(rota: RotaResponse): void {
-    if (rota.doctor_order?.length) {
-      this.doctorPoolService.applyOrder(rota.rota_type, rota.doctor_order);
-    }
     if (rota.rota_type === 'AC') {
       this.acSchedule.set(rota.schedule);
       this.acStats.set(rota.stats.doctors);
