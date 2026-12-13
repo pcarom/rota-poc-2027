@@ -306,7 +306,7 @@ footer code { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: a
     <p class="note" id="cal-legend" hidden>Borde azul: guardia AC (con «(AP)», cubierta por un profesional AP). Borde verde: guardia AP. «R:» naranja: refuerzo. Rayado: de vacaciones el profesional elegido.</p>
     <p class="note" id="sc-note"></p>
     <div class="summary">
-      <h3 id="sum-title">Resumen del año 2027</h3>
+      <h3 id="sum-title">Resumen del periodo 2027-2028</h3>
       <div class="sum-wrap"><table class="sum" id="sum"></table></div>
     </div>
   </section>
@@ -330,7 +330,7 @@ footer code { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: a
       <div class="rule"><span class="k">El salto</span><h3>Saltar y conservar el turno</h3><p>Si al que le toca <b>trabajó el día anterior</b> o ya tiene plaza hoy, se le salta y se le apunta <b>una deuda</b> en esa rueda. En la rueda de guardias pasa cuando alguien hizo un <b>refuerzo</b> el día antes de su turno.</p></div>
       <div class="rule"><span class="k">La deuda</span><h3>La deuda se cobra primero</h3><p>Antes de mirar el puntero, la rueda revisa sus deudas <b>de la más antigua a la más reciente</b>. El primero que ya haya descansado sale y cancela una de sus deudas.</p></div>
       <div class="rule"><span class="k">El giro</span><h3>Grupos de 7, 14, 21: la rueda gira</h3><p>Si el grupo es <b>múltiplo de 7</b>, cada N días la rueda de guardias avanza un puesto <b>sin deuda</b>: el saltado hace el último día de esa vuelta. Así nadie queda fijo en un día de la semana. Con 5 médicos, el mismo giro se aplica cada lunes de semana completa a la rueda de refuerzos de laborables.</p></div>
-      <div class="rule"><span class="k">Sin memoria</span><h3>Continúa el año anterior</h3><p>Las ruedas continúan donde acabó el año anterior; sin cuadrante previo arrancan en su posición inicial. Las deudas no pasan de un año a otro.</p></div>
+      <div class="rule"><span class="k">Sin memoria</span><h3>Continúa el periodo anterior</h3><p>Las ruedas continúan donde acabó el periodo anterior; sin cuadrante previo arrancan en su posición inicial. Las deudas no pasan de un periodo a otro.</p></div>
     </div>
   </section>
 
@@ -356,7 +356,7 @@ footer code { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: a
   </section>
 
   <footer>
-    <p>Simulación generada en el navegador con la misma lógica que <code>backend/src/scheduling/single-wheel.ts</code> (<code>assignSingleWheel</code>), incluidas las vacaciones por profesional: restricción dura, quien está de vacaciones se salta sin deuda; en el escenario «AC y AP · vacaciones», si el AC al que le toca la guardia está de vacaciones, su turno pasa sin deuda (modo hueco, <code>vacationGuardiaGap</code>) y la guardia AC la cubre AP. No incluye la continuación del año anterior (simula un año sin cuadrante previo) ni los refuerzos que hace un AC para llegar a 135 h al mes: las horas de las tablas son sólo de guardia. La simulación usa la configuración de horarios por defecto de los equipos (cada equipo puede cambiarla en la aplicación con «Horarios»): guardia de lunes a jueves 17h, viernes 18h, sábado no festivo 24h y domingo, festivo (también en sábado) o festivo especial 23h; refuerzo de lunes a viernes 7h y de sábado, domingo o festivo 12h, con un refuerzo al día salvo dos en festivo especial y en el segundo de dos festivos consecutivos. Festivos de 2027 en Alicante (Comunidad Valenciana) y festivos especiales de sanidad. Grupos de ejemplo tomados del grupo de profesionales de la aplicación.</p>
+    <p>Simulación generada en el navegador con la misma lógica que <code>backend/src/scheduling/single-wheel.ts</code> (<code>assignSingleWheel</code>), incluidas las vacaciones por profesional: restricción dura, quien está de vacaciones se salta sin deuda; en el escenario «AC y AP · vacaciones», si el AC al que le toca la guardia está de vacaciones, su turno pasa sin deuda (modo hueco, <code>vacationGuardiaGap</code>) y la guardia AC la cubre AP. No incluye la continuación del periodo anterior (simula un periodo sin cuadrante previo) ni los refuerzos que hace un AC para llegar a 135 h al mes: las horas de las tablas son sólo de guardia. La simulación usa la configuración de horarios por defecto de los equipos (cada equipo puede cambiarla en la aplicación con «Horarios»): guardia de lunes a jueves 17h, viernes 18h, sábado no festivo 24h y domingo, festivo (también en sábado) o festivo especial 23h; refuerzo de lunes a viernes 7h y de sábado, domingo o festivo 12h, con un refuerzo al día salvo dos en festivo especial y en el segundo de dos festivos consecutivos. Festivos del periodo 2027-2028 (1 de febrero de 2027 a 31 de enero de 2028) en Alicante (Comunidad Valenciana) y festivos especiales de sanidad. Grupos de ejemplo tomados del grupo de profesionales de la aplicación.</p>
   </footer>
 </div>
 
@@ -460,12 +460,14 @@ function simulate(pool, days, { breakWeeklyResonance = true, breakLapResonance =
   return { initial, steps };
 }
 
-const HOLIDAYS_2027 = ['2027-01-01', '2027-01-06', '2027-03-26', '2027-03-29', '2027-05-01', '2027-06-24', '2027-08-15', '2027-10-09', '2027-10-12', '2027-11-01', '2027-12-06', '2027-12-08', '2027-12-25'];
+const HOLIDAYS_2027 = ['2027-03-26', '2027-03-29', '2027-05-01', '2027-06-24', '2027-08-15', '2027-10-09', '2027-10-12', '2027-11-01', '2027-12-06', '2027-12-08', '2027-12-25', '2028-01-01', '2028-01-06'];
+// Periodo simulado: del 1 de febrero de 2027 al 31 de enero de 2028 (365 días).
+const PERIOD_START = '2027-02-01', PERIOD_END = '2028-01-31', PERIOD_LABEL = '2027-2028';
 const SPECIAL = ['01-01', '01-06', '12-24', '12-25', '12-31'];
 const isSpecial = (iso) => SPECIAL.includes(iso.slice(5));
 
 // Refuerzos desde 2027 con la configuración por defecto: festivo especial o segundo festivo
-// consecutivo (domingo incluido) llevan 2; el resto, 1. La visualización sólo simula 2027.
+// consecutivo (domingo incluido) llevan 2; el resto, 1. La visualización sólo simula el periodo 2027-2028.
 function buildDays(startIso, endIso, holidays, withRefuerzos) {
   const days = [];
   for (let d = new Date(startIso + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= endIso; d.setUTCDate(d.getUTCDate() + 1)) {
@@ -489,21 +491,25 @@ const AP_17 = ['Navarro', 'Torres', 'Domínguez', 'Vázquez', 'Ramos', 'Gil', 'S
 const AC_5 = [...AC_POOL, 'Ruiz'];
 const AC_7 = [...AC_5, 'Blanco', 'Serrano'];
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+// Orden de los meses dentro del periodo (número de mes natural): febrero primero, enero último.
+const PERIOD_MONTHS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1];
+const FIRST_MONTH = PERIOD_MONTHS[0];
+const monthYear = (m) => (m === 1 ? 2028 : 2027);
 
-function yearScenario(pool, withRef, month, startAt, note, label) {
-  const sim = simulate(pool, buildDays('2027-01-01', '2027-12-31', HOLIDAYS_2027, withRef));
+function periodScenario(pool, withRef, month, startAt, note, label) {
+  const sim = simulate(pool, buildDays(PERIOD_START, PERIOD_END, HOLIDAYS_2027, withRef));
   return { groups: [{ key: 'main', pool, sim }], withRef, month, startAt, note, label };
 }
-// Primer día del año en que la rueda de guardias salta a alguien por un refuerzo del día anterior
+// Primer día del periodo en que la rueda de guardias salta a alguien por un refuerzo del día anterior
 const firstGuardiaSkip = (sc) => sc.groups[0].sim.steps.findIndex((s) => s.events.some((e) => e.role === 'guardia' && e.kind === 'salto'));
 const SCENARIOS = {
-  ac4: yearScenario(AC_POOL, false, 3, 7,
-    'Grupo AC real de 4 profesionales, sólo guardias, año 2027. La rueda de guardias no distingue el tipo de día: tras el viernes viene el sábado del siguiente de la lista, y así todo el año. Sin refuerzos en la simulación no hay saltos: cada profesional hace una guardia de cada cuatro días.',
+  ac4: periodScenario(AC_POOL, false, 3, 7,
+    'Grupo AC real de 4 profesionales, sólo guardias, periodo 2027-2028. La rueda de guardias no distingue el tipo de día: tras el viernes viene el sábado del siguiente de la lista, y así todo el periodo. Sin refuerzos en la simulación no hay saltos: cada profesional hace una guardia de cada cuatro días.',
     'AC · 4 profesionales'),
-  ac7: yearScenario(AC_7, false, 1, 8,
+  ac7: periodScenario(AC_7, false, FIRST_MONTH, 8,
     'Un grupo AC hipotético de 7 profesionales, múltiplo de 7. Sin corrección, cada profesional caería siempre el mismo día de la semana. Con ella, cada 7 días la rueda gira un puesto sin deuda (paso morado ↷): el saltado hace el último día de la vuelta y el día de cada uno va rotando. Ver «Cuando el grupo va al compás de la semana» más abajo.',
     'AC · 7 profesionales'),
-  ap: yearScenario(AP_POOL, true, 1, 0,
+  ap: periodScenario(AP_POOL, true, FIRST_MONTH, 0,
     'Ejemplo AP con 8 profesionales. Aguja sólida: la rueda única de guardias. Agujas discontinuas naranjas: las cuatro ruedas de refuerzo. Quien hace un refuerzo no puede hacer la guardia del día siguiente: si le toca, se le salta y conserva el turno.',
     'AP · guardia y refuerzo'),
 };
@@ -522,8 +528,8 @@ function resim(sc) {
 function coupledScenario() {
   const sc = {
     coupled: true, withRef: true, month: 3, startAt: 0, label: 'AC y AP · vacaciones',
-    acDays: buildDays('2027-01-01', '2027-12-31', HOLIDAYS_2027, false),
-    apDays: buildDays('2027-01-01', '2027-12-31', HOLIDAYS_2027, true),
+    acDays: buildDays(PERIOD_START, PERIOD_END, HOLIDAYS_2027, false),
+    apDays: buildDays(PERIOD_START, PERIOD_END, HOLIDAYS_2027, true),
     groups: [{ key: 'ac', label: 'AC', pool: AC_5 }, { key: 'ap', label: 'AP', pool: AP_POOL }],
     vac: new Map(Object.entries(VAC_SEED).map(([n, [a, b]]) => [n, new Set(isoRange(a, b))])),
   };
@@ -533,7 +539,7 @@ function coupledScenario() {
     sc.month = Number(first.day.iso.slice(5, 7));
     sc.startAt = sc.groups[0].sim.steps.filter((s) => s.day.iso.slice(5, 7) === first.day.iso.slice(5, 7) && s.day.iso <= first.day.iso).length;
   }
-  sc.note = 'Dos grupos juntos, año 2027: AC con 5 profesionales y AP con 8, con vacaciones de ejemplo (López del 8 al 21 de marzo y Gil del 15 al 21). Cuando a un AC le toca la guardia y está de vacaciones, su turno pasa sin deuda y la guardia AC la cubre el siguiente de la rueda de guardias AP (marcado «(AP)»): los demás AC conservan sus días. Los refuerzos AC para llegar a 135 h al mes no se simulan aquí.';
+  sc.note = 'Dos grupos juntos, periodo 2027-2028: AC con 5 profesionales y AP con 8, con vacaciones de ejemplo (López del 8 al 21 de marzo y Gil del 15 al 21). Cuando a un AC le toca la guardia y está de vacaciones, su turno pasa sin deuda y la guardia AC la cubre el siguiente de la rueda de guardias AP (marcado «(AP)»): los demás AC conservan sus días. Los refuerzos AC para llegar a 135 h al mes no se simulan aquí.';
   return sc;
 }
 SCENARIOS.vac = coupledScenario();
@@ -697,8 +703,8 @@ function render() {
   }
 
   if (!step) {
-    $('day-date').textContent = `Antes del 1 de ${MONTHS[sc.month - 1]}`;
-    $('day-meta').innerHTML = `<span class="pill">${sc.month === 1 ? 'Ruedas en su posición inicial' : 'Ruedas como las dejó el mes anterior'}</span>`;
+    $('day-date').textContent = `Antes del 1 de ${MONTHS[sc.month - 1]} de ${monthYear(sc.month)}`;
+    $('day-meta').innerHTML = `<span class="pill">${sc.month === FIRST_MONTH ? 'Ruedas en su posición inicial' : 'Ruedas como las dejó el mes anterior'}</span>`;
     $('assigned').innerHTML = '';
     $('steps').innerHTML = `<li><span class="ic deuda">i</span><span>Las agujas señalan a quién le toca en cada rueda. Pulse <b>Siguiente</b> para avanzar un día.</span></li>`;
   } else {
@@ -806,7 +812,7 @@ function tally(sim, pool) {
 function renderSummary() {
   const sc = scen();
   if (sc.coupled) {
-    $('sum-title').textContent = `Resumen del año 2027 · ${sc.groups[0].pool.length} profesionales AC y ${sc.groups[1].pool.length} AP`;
+    $('sum-title').textContent = `Resumen del periodo ${PERIOD_LABEL} · ${sc.groups[0].pool.length} profesionales AC y ${sc.groups[1].pool.length} AP`;
     $('sum').innerHTML = '<thead><tr><th>Profesional</th><th>Grupo</th><th>Guardias</th><th>Cobertura AC</th><th>Refuerzos</th><th>Veces saltado</th><th>Días de vacaciones</th></tr></thead><tbody>' +
       sc.groups.map((g) => {
         const rows = tally(g.sim, g.pool);
@@ -820,7 +826,7 @@ function renderSummary() {
   const { sim, pool } = sc.groups[0];
   const rows = tally(sim, pool);
   const cols = sc.withRef ? [['g', 'Guardias'], ['r', 'Refuerzos']] : WHEELS.map((w) => [w, WHEEL_NAME[w]]).concat([['hours', 'Horas']]);
-  $('sum-title').textContent = `Resumen del año 2027 · ${pool.length} profesionales ${sc.withRef ? 'AP' : 'AC'}`;
+  $('sum-title').textContent = `Resumen del periodo ${PERIOD_LABEL} · ${pool.length} profesionales ${sc.withRef ? 'AP' : 'AC'}`;
   $('sum').innerHTML = `<thead><tr><th>Profesional</th>${cols.map(([, n]) => `<th>${n}</th>`).join('')}<th>${sc.withRef ? '' : 'Total'}</th><th>Veces saltado</th></tr></thead><tbody>` +
     pool.map((d) => {
       const r = rows[d];
@@ -877,7 +883,7 @@ $('b-play').addEventListener('click', play);
 const HASH = '#rueda-unica';
 $('sc-picker').innerHTML = Object.entries(SCENARIOS).map(([k, sc]) => `<button type="button" data-sc="${k}" aria-pressed="false">${sc.label}</button>`).join('');
 $('sc-picker').addEventListener('click', (e) => { const b = e.target.closest('[data-sc]'); if (b) setScenario(b.dataset.sc); });
-$('month').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${cap(m)}</option>`).join('');
+$('month').innerHTML = PERIOD_MONTHS.map((m) => `<option value="${m}">${cap(MONTHS[m - 1])} ${monthYear(m)}</option>`).join('');
 $('month').addEventListener('change', (e) => setScenario(current, Number(e.target.value)));
 $('vac-edit').addEventListener('click', () => { stop(); setEditVac(!editVac); renderCalendar(); });
 $('vac-who').addEventListener('change', () => renderCalendar());
@@ -919,8 +925,8 @@ function weekdaySpread(sim, pool) {
 }
 (function drawSeven() {
   const pool = AC_7;
-  const yearDays = buildDays('2027-01-01', '2027-12-31', HOLIDAYS_2027, false);
-  // Año completo desde el 1 de enero; las rejillas enseñan 5 semanas de él (1 feb – 7 mar).
+  const periodDays = buildDays(PERIOD_START, PERIOD_END, HOLIDAYS_2027, false);
+  // Periodo completo desde el 1 de febrero; las rejillas enseñan 5 semanas de él (1 feb – 7 mar).
   const grid = (id, sim) => {
     let html = '<div></div>' + ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => `<div class="h">${d}</div>`).join('');
     sim.steps.filter((s) => s.day.iso >= '2027-02-01' && s.day.iso <= '2027-03-07').forEach((s, i) => {
@@ -931,8 +937,8 @@ function weekdaySpread(sim, pool) {
     });
     $(id).innerHTML = html;
   };
-  const before = simulate(pool, yearDays, { breakLapResonance: false });
-  const after = simulate(pool, yearDays);
+  const before = simulate(pool, periodDays, { breakLapResonance: false });
+  const after = simulate(pool, periodDays);
   grid('seven-before', before);
   grid('seven-after', after);
 
@@ -943,12 +949,12 @@ function weekdaySpread(sim, pool) {
   };
   const sb = sundays(before), sa = sundays(after);
   const [top] = Object.entries(sb).sort((a, b) => b[1] - a[1]);
-  // Otros tamaños, sólo guardias, año 2027
+  // Otros tamaños, sólo guardias, periodo 2027-2028
   const sizes = [7, 8, 14, 21].map((n) => {
     const p = Array.from({ length: n }, (_, i) => (i < AP_17.length ? AP_17[i] : `M${i}`));
-    return { n, off: weekdaySpread(simulate(p, yearDays, { breakLapResonance: false }), p), on: weekdaySpread(simulate(p, yearDays), p) };
+    return { n, off: weekdaySpread(simulate(p, periodDays, { breakLapResonance: false }), p), on: weekdaySpread(simulate(p, periodDays), p) };
   });
-  $('seven-stats').innerHTML = `<h3>Año 2027 · domingos por médico (7 médicos)</h3>
+  $('seven-stats').innerHTML = `<h3>Periodo ${PERIOD_LABEL} · domingos por médico (7 médicos)</h3>
     <table><thead><tr><th>Médico</th><th>Sin corrección</th><th>Con giro</th></tr></thead><tbody>
     ${pool.map((d) => `<tr><td>${chip(d, pool)}</td><td class="${sb[d] === top[1] ? 'bad' : ''}">${sb[d]}</td><td>${sa[d]}</td></tr>`).join('')}
     </tbody></table>
@@ -957,7 +963,7 @@ function weekdaySpread(sim, pool) {
     ${sizes.map((r) => `<tr><td>${r.n}${r.n % 7 ? '' : ' (múltiplo de 7)'}</td><td class="${r.off > 10 ? 'bad' : ''}">${r.off}</td><td>${r.on}</td></tr>`).join('')}
     </tbody></table>`;
   $('seven-text').innerHTML = `
-    <h3>Sin corrección, con 7 médicos el Dr. ${top[0]} haría los ${top[1]} domingos del año</h3>
+    <h3>Sin corrección, con 7 médicos el Dr. ${top[0]} haría los ${top[1]} domingos del periodo</h3>
     <p>La rueda única avanza un puesto cada día. Si el grupo tiene <b>7 médicos</b> (o 14, 21…), cada vuelta dura un número exacto de semanas y <b>cada médico cae siempre el mismo día de la semana</b>: uno hace todos los domingos y otro todos los lunes (recuadrados, los domingos).</p>
     <p><b>La corrección:</b> al empezar cada vuelta, es decir, cada N días, la rueda gira un puesto y se salta al que le tocaba <b>sin apuntarle deuda</b> (borde discontinuo). Ese médico hace el último día de la vuelta, así que nadie pierde guardias, y el día de la semana de cada uno se desplaza uno en cada vuelta. Es la misma idea que el giro del lunes de la rueda de refuerzos con 5 médicos.</p>
     <p>Con grupos que no son múltiplo de 7, como el AC real de 4 o el AP de 17, la rueda no gira y el cuadrante no cambia.</p>`;

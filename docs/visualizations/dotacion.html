@@ -175,7 +175,7 @@ footer p { max-width: none; }
   <header>
     <p class="eyebrow">Herramienta de dotación · rueda única</p>
     <h1>Dotación de guardias</h1>
-    <p class="lede">¿Cuántos profesionales <b>AC</b> hacen falta? Cambie el número de AC y AP, las horas y los refuerzos de cada tipo de día, y vea cuántas horas hace cada AC al mes (mínimo 135 h) y cada AP al año (objetivo 425 h). Cada cifra sale de simular el año entero con la misma lógica que el generador de cuadrantes.</p>
+    <p class="lede">¿Cuántos profesionales <b>AC</b> hacen falta? Cambie el número de AC y AP, las horas y los refuerzos de cada tipo de día, y vea cuántas horas hace cada AC al mes (mínimo 135 h) y cada AP al periodo (objetivo 425 h). Cada cifra sale de simular el periodo entero (del 1 de febrero al 31 de enero) con la misma lógica que el generador de cuadrantes.</p>
     <p class="crosslink">Cómo se reparten los turnos: <a href="ruedas.html">Ruedas de guardia</a></p>
   </header>
 
@@ -185,7 +185,7 @@ footer p { max-width: none; }
       <h2 id="in-title">Qué quiere simular</h2>
     </div>
     <div class="row">
-      <div class="field"><span class="lbl" id="l-year">Año</span>
+      <div class="field"><span class="lbl" id="l-year">Periodo</span>
         <div class="seg" role="group" aria-labelledby="l-year" id="year-seg"></div></div>
       <div class="field"><span class="lbl" id="l-preset">Ajuste rápido</span>
         <div class="seg" role="group" aria-labelledby="l-preset" id="preset-seg"></div></div>
@@ -198,15 +198,15 @@ footer p { max-width: none; }
       <div class="field"><label for="v-ap">Vacaciones por profesional AP (días)</label>
         <div class="stepper ap"><button type="button" data-step="-1" data-for="v-ap" aria-label="Un día menos de vacaciones AP">−</button><input id="v-ap" type="number" inputmode="numeric" min="0" max="60"><button type="button" data-step="1" data-for="v-ap" aria-label="Un día más de vacaciones AP">+</button></div></div>
     </div>
-    <p class="hint">Supuesto de vacaciones: cada profesional toma un único bloque de días naturales seguidos, y el profesional i de un grupo de N empieza el día ⌊i · días del año / N⌋. Cuando le toca la guardia AC a un AC de vacaciones, la rueda AC avanza sin deuda y esa guardia la cubre el siguiente AP de su rueda de guardias.</p>
+    <p class="hint">Supuesto de vacaciones: cada profesional toma un único bloque de días naturales seguidos, y el profesional i de un grupo de N empieza el día ⌊i · días del periodo / N⌋. Cuando le toca la guardia AC a un AC de vacaciones, la rueda AC avanza sin deuda y esa guardia la cubre el siguiente AP de su rueda de guardias.</p>
     <div class="tbl-wrap"><table class="cfg" id="cfg"></table></div>
     <p class="hint" id="cfg-note"></p>
     <div class="row">
       <div class="field"><label for="t-ac">Mínimo AC (h por mes)</label><input class="num" id="t-ac" type="number" inputmode="numeric" min="1" max="744"></div>
-      <div class="field"><label for="t-ap">Objetivo AP (h por año)</label><input class="num" id="t-ap" type="number" inputmode="numeric" min="1" max="8784"></div>
-      <button type="button" class="btn" id="reset">Restablecer horarios del año</button>
+      <div class="field"><label for="t-ap">Objetivo AP (h por periodo)</label><input class="num" id="t-ap" type="number" inputmode="numeric" min="1" max="8784"></div>
+      <button type="button" class="btn" id="reset">Restablecer horarios del periodo</button>
     </div>
-    <p class="hint">Cambiar de año o de ajuste rápido recarga los horarios por defecto de ese año; después puede tocar lo que quiera. Horas de guardia entre 1 y 24; el refuerzo, entre 1 y 24. Los refuerzos por día son 1 o 2: el segundo de dos festivos consecutivos lleva siempre 2.</p>
+    <p class="hint">Cambiar de periodo o de ajuste rápido recarga los horarios por defecto de ese periodo; después puede tocar lo que quiera. Horas de guardia entre 1 y 24; el refuerzo, entre 1 y 24. Los refuerzos por día son 1 o 2: el segundo de dos festivos consecutivos lleva siempre 2.</p>
     <details>
       <summary>Festivos usados en <span id="hol-year"></span></summary>
       <div class="chips" id="hol-list"></div>
@@ -230,7 +230,7 @@ footer p { max-width: none; }
     </div>
     <p class="reading" id="reading"></p>
     <div class="grid2">
-      <div><div class="chart-title">AP: media de horas al año</div><div class="legend" id="lg-sw1"></div><div class="chart" id="ch-sw1"></div></div>
+      <div><div class="chart-title">AP: media de horas al periodo</div><div class="legend" id="lg-sw1"></div><div class="chart" id="ch-sw1"></div></div>
       <div><div class="chart-title">AC: horas al mes</div><div class="legend" id="lg-sw2"></div><div class="chart" id="ch-sw2"></div></div>
     </div>
     <div class="sum-wrap"><table class="sum" id="sweep"></table></div>
@@ -249,7 +249,7 @@ footer p { max-width: none; }
   <section class="card" aria-labelledby="p-title">
     <div class="card-head">
       <p class="eyebrow">Configuración actual · AP</p>
-      <h2 id="p-title">Horas anuales de cada AP</h2>
+      <h2 id="p-title">Horas de cada AP en el periodo</h2>
       <p class="note">Un AP por barra, ordenados de menos a más horas.</p>
     </div>
     <div class="legend" id="lg-p"></div>
@@ -258,13 +258,13 @@ footer p { max-width: none; }
       <summary>Detalle por profesional</summary>
       <div class="grid2" style="margin-top:12px">
         <div><h3>AC por mes</h3><div class="sum-wrap" style="margin-top:8px"><table class="sum" id="det-ac" style="min-width:760px"></table></div></div>
-        <div><h3>AP por año</h3><div class="sum-wrap" style="margin-top:8px"><table class="sum" id="det-ap" style="min-width:320px"></table></div></div>
+        <div><h3>AP por periodo</h3><div class="sum-wrap" style="margin-top:8px"><table class="sum" id="det-ap" style="min-width:320px"></table></div></div>
       </div>
     </details>
   </section>
 
   <footer>
-    <p><b>Supuestos.</b> Los resultados son los del algoritmo, no una media aproximada: la página repite la lógica del backend (<code>assignSingleWheel</code> en <code>single-wheel.ts</code>, <code>refuerzosForDay</code> y <code>planAcRefuerzos</code> en <code>assignment.service.ts</code>, <code>dayCategory</code> en <code>shift-config.ts</code>) sobre el año completo. Con vacaciones, repite también la restricción dura y el modo hueco de la guardia AC (<code>vacationGuardiaGap</code>) y la cobertura AP; los bloques de vacaciones son los del supuesto indicado junto a las entradas, no los de un cuadrante real. Simula un año sin cuadrante previo: no hay continuación del año anterior ni deudas heredadas. Los refuerzos que hacen los AC para llegar al mínimo mensual se reservan antes de repartir los de AP, igual que en la aplicación. Los profesionales son anónimos («AC 1», «AP 1»…) y el orden de la lista es el de numeración. Con 2026 y 2027 los festivos son los de Alicante (Comunitat Valenciana) más los festivos especiales de sanidad; el desplegable de arriba los lista. Con la configuración del año 2026 las horas son las del horario histórico; desde 2027 las fija la configuración de cada equipo.</p>
+    <p><b>Supuestos.</b> Los resultados son los del algoritmo, no una media aproximada: la página repite la lógica del backend (<code>assignSingleWheel</code> en <code>single-wheel.ts</code>, <code>refuerzosForDay</code> y <code>planAcRefuerzos</code> en <code>assignment.service.ts</code>, <code>dayCategory</code> en <code>shift-config.ts</code>) sobre el periodo completo. Con vacaciones, repite también la restricción dura y el modo hueco de la guardia AC (<code>vacationGuardiaGap</code>) y la cobertura AP; los bloques de vacaciones son los del supuesto indicado junto a las entradas, no los de un cuadrante real. Simula un periodo sin cuadrante previo: no hay continuación del periodo anterior ni deudas heredadas. Los refuerzos que hacen los AC para llegar al mínimo mensual se reservan antes de repartir los de AP, igual que en la aplicación. Los profesionales son anónimos («AC 1», «AP 1»…) y el orden de la lista es el de numeración. Con los periodos 2026-2027 y 2027-2028 los festivos son los de Alicante (Comunitat Valenciana) más los festivos especiales de sanidad (los de enero son los de enero del año siguiente); el desplegable de arriba los lista. Con la configuración del periodo 2026-2027 todos sus días (también los de enero de 2027) usan las horas del horario histórico; desde el periodo 2027-2028 las fija la configuración de cada equipo.</p>
     <p>Si cambian <code>single-wheel.ts</code> o las reglas de refuerzo en el backend, hay que actualizar también esta copia (bloque «Motor»).</p>
   </footer>
 </div>
@@ -278,7 +278,15 @@ const SPECIAL_MD = ['01-01', '01-06', '12-24', '12-25', '12-31'];
 const HOLIDAYS = {
   2026: ['2026-01-01', '2026-01-06', '2026-03-19', '2026-04-03', '2026-04-06', '2026-05-01', '2026-06-24', '2026-08-15', '2026-10-09', '2026-10-12', '2026-11-01', '2026-12-06', '2026-12-08', '2026-12-25'],
   2027: ['2027-01-01', '2027-01-06', '2027-03-19', '2027-03-26', '2027-03-29', '2027-05-01', '2027-08-15', '2027-10-09', '2027-10-12', '2027-11-01', '2027-12-06', '2027-12-08', '2027-12-25'],
+  // Sólo enero (los que cierran el periodo 2027-2028): los nacionales 1 y 6; no hay regionales en enero.
+  2028: ['2028-01-01', '2028-01-06'],
 };
+// Festivos del periodo de inicio `year`: los del año natural Y desde el 1 de febrero más los de Y+1 hasta el 31 de enero.
+function periodHolidays(year) {
+  return [...HOLIDAYS[year].filter((iso) => iso >= `${year}-02-01`), ...HOLIDAYS[year + 1].filter((iso) => iso <= `${year + 1}-01-31`)];
+}
+// Festivos especiales de sanidad del periodo: 24, 25 y 31 dic de Y; 1 y 6 ene de Y+1.
+const periodSpecials = (year) => SPECIAL_MD.map((md) => `${md < '02' ? year + 1 : year}-${md}`);
 // g = horas de guardia, r = horas de refuerzo, n = refuerzos del día
 const DEFAULT_CFG = {
   2026: { weekday: { g: 17, r: 7, n: 1 }, friday: { g: 17, r: 7, n: 1 }, saturday: { g: 18, r: 7, n: 1 }, sunday: { g: 23, r: 12, n: 1 }, holiday: { g: 23, r: 12, n: 1 }, special_holiday: { g: 23, r: 12, n: 2 } },
@@ -286,27 +294,31 @@ const DEFAULT_CFG = {
 };
 const WHEELS = ['weekday', 'saturday', 'sunday', 'holiday'];
 
-// Días del año con lo que necesita la lógica: festivo, categoría y día de la semana.
+// Días del periodo (1 feb Y a 31 ene Y+1) con lo que necesita la lógica: festivo, categoría y día de la semana.
 function buildDays(year) {
-  const holidays = new Set(HOLIDAYS[year]);
+  const holidays = new Set(periodHolidays(year));
+  const specials = new Set(periodSpecials(year));
   const days = [];
-  for (let d = new Date(Date.UTC(year, 0, 1)); d.getUTCFullYear() === year; d.setUTCDate(d.getUTCDate() + 1)) {
+  const end = Date.UTC(year + 1, 0, 31);
+  for (let d = new Date(Date.UTC(year, 1, 1)); d.getTime() <= end; d.setUTCDate(d.getUTCDate() + 1)) {
     const iso = d.toISOString().slice(0, 10);
     const weekday = d.getUTCDay();
-    const special = SPECIAL_MD.includes(iso.slice(5));
+    const special = specials.has(iso);
     const pub = special || holidays.has(iso);
     const hol = pub || weekday === 0;
     const cat = special ? 'special_holiday' : pub ? 'holiday' : weekday === 6 ? 'saturday' : weekday === 0 ? 'sunday' : weekday === 5 ? 'friday' : 'weekday';
-    days.push({ iso, weekday, month: d.getUTCMonth(), pub, hol, cat });
+    days.push({ iso, weekday, month: (d.getUTCMonth() + 11) % 12, pub, hol, cat });
   }
+  // El día anterior al periodo es el 31 de enero de Y (dayBeforePeriod): festivo si es domingo o está en los festivos del año natural Y (el backend lo clasifica así).
+  days.prevHol = new Date(Date.UTC(year, 0, 31)).getUTCDay() === 0 || HOLIDAYS[year].includes(`${year}-01-31`);
   return days;
 }
 // Refuerzos del día (refuerzosForDay): la categoría manda, salvo el segundo de dos festivos
-// consecutivos (domingo incluido), que lleva 2. El 31 de dic anterior es festivo especial.
+// consecutivos (domingo incluido), que lleva 2. El día anterior al periodo (31 de enero de Y) es festivo sólo si es domingo.
 function refuerzosForDay(days, i, cfg) {
   const configured = cfg[days[i].cat].n;
   if (!days[i].hol) return configured;
-  const prevHol = i === 0 ? true : days[i - 1].hol;
+  const prevHol = i === 0 ? days.prevHol : days[i - 1].hol;
   return prevHol ? 2 : configured;
 }
 const wheelOf = (d) => (d.pub ? 'holiday' : d.weekday === 0 ? 'sunday' : d.weekday === 6 ? 'saturday' : 'weekday');
@@ -318,7 +330,7 @@ function startsFullWorkWeek(days, i) {
 class Infeasible extends Error {}
 
 // Vacaciones de cada profesional: un único bloque seguido de V días naturales. El profesional
-// i de un grupo de N empieza el día ⌊i · díasDelAño / N⌋ del año (el bloque se corre hacia
+// i de un grupo de N empieza el día ⌊i · díasDelPeriodo / N⌋ del periodo (el bloque se corre hacia
 // atrás si no cabe). Devuelve away[i][d] = true si el profesional i está fuera el día d.
 function vacationAway(N, nDays, V) {
   return Array.from({ length: N }, (_, i) => {
@@ -494,8 +506,9 @@ function summarize(res, apTarget) {
 // ===== MOTOR-FIN =====
 
 // ---------- Estado e interfaz ----------
-const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+// Meses en orden de periodo (febrero primero, enero último): el índice 0..11 de `days[i].month`.
+const MONTHS = ['Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic', 'Ene'];
+const MONTHS_LONG = ['febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre', 'enero'];
 const PRESETS = [
   { id: 'sur', label: 'PAS Alicante Sur', ac: 4, ap: 24, satRef: 6 },
   { id: 'aaiun', label: 'PAS Aaiun', ac: 4, ap: 28, satRef: 13 },
@@ -516,7 +529,7 @@ const svgEl = (tag, attrs = {}, parent) => {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function buildStaticControls() {
-  $('year-seg').innerHTML = [2026, 2027].map((y) => `<button type="button" data-year="${y}" aria-pressed="false">${y}</button>`).join('');
+  $('year-seg').innerHTML = [2026, 2027].map((y) => `<button type="button" data-year="${y}" aria-pressed="false">${y}-${y + 1}</button>`).join('');
   $('preset-seg').innerHTML = PRESETS.map((p) => `<button type="button" data-preset="${p.id}" aria-pressed="false">${p.label}</button>`).join('');
   const rows = CATS.map((c) => `<tr><td>${CAT_LABEL[c]}</td>
     <td><input class="num" type="number" inputmode="numeric" min="1" max="24" data-cat="${c}" data-key="g" aria-label="Horas de guardia, ${CAT_LABEL[c]}"></td>
@@ -532,12 +545,12 @@ function syncControls() {
   $('v-ac').value = state.vacAc; $('v-ap').value = state.vacAp;
   $('t-ac').value = state.acMin; $('t-ap').value = state.apTarget;
   for (const inp of document.querySelectorAll('#cfg input')) inp.value = state.cfg[inp.dataset.cat][inp.dataset.key];
-  $('hol-year').textContent = state.year;
+  $('hol-year').textContent = `${state.year}-${state.year + 1}`;
   $('cfg-note').textContent = state.year < 2027
-    ? 'En la aplicación, los cuadrantes de 2026 usan siempre el horario histórico; la configuración de horarios por equipo sólo se aplica desde 2027. Aquí puede cambiar las horas de 2026 para simular otros escenarios.'
+    ? 'En la aplicación, los cuadrantes del periodo 2026-2027 usan siempre el horario histórico (también en enero de 2027); la configuración de horarios por equipo sólo se aplica desde el periodo 2027-2028. Aquí puede cambiar las horas de 2026-2027 para simular otros escenarios.'
     : 'Valores por defecto de la configuración de horarios del equipo (botón «Horarios» de la aplicación).';
-  const sp = SPECIAL_MD.map((md) => `${state.year}-${md}`);
-  const all = [...new Set([...HOLIDAYS[state.year], ...sp])].sort();
+  const sp = periodSpecials(state.year);
+  const all = [...new Set([...periodHolidays(state.year), ...sp])].sort();
   const fmtD = (iso) => new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
   $('hol-list').innerHTML = all.map((iso) => `<span class="chipd ${sp.includes(iso) ? 'sp' : ''}" title="${sp.includes(iso) ? 'Festivo especial de sanidad' : 'Festivo'}">${fmtD(iso)}${sp.includes(iso) ? ' ★' : ''}</span>`).join('');
 }
@@ -628,13 +641,13 @@ function renderResults() {
     const deltaTxt = `${s.apDelta >= 0 ? '▲' : '▼'} ${signed(s.apDelta)} h frente a ${state.apTarget}`;
     const kpi = (color, k, v, sub) => `<div class="kpi" style="--kc:${color}"><span class="k">${k}</span><span class="v">${v}</span><span class="s">${sub}</span></div>`;
     $('kpis').innerHTML = [
-      kpi('var(--ac)', 'AC · media al mes', `${fmt1(s.acMonthMean)}<small>h</small>`, `${fmt0(s.acYearMean)} h al año · peor AC-mes ${fmt0(s.worstAcMonth)} h`),
+      kpi('var(--ac)', 'AC · media al mes', `${fmt1(s.acMonthMean)}<small>h</small>`, `${fmt0(s.acYearMean)} h al periodo · peor AC-mes ${fmt0(s.worstAcMonth)} h`),
       kpi('var(--ac)', `AC · meses-persona bajo ${state.acMin} h`, `${s.below}`, s.below === 0 ? '<span class="good">✓ todos cumplen cada mes</span>' : `<span class="bad">▼ de ${s.nAc * 12} meses-persona</span>`),
-      kpi('var(--ref)', 'AC · refuerzos al año', `${fmt0(s.acRefHours)}<small>h</small>`, 'horas de refuerzo que hacen los AC para completar'),
-      kpi('var(--ap)', 'AP · media al año', `${fmt1(s.apMean)}<small>h</small>`, `<span class="${deltaCls}">${deltaTxt}</span> · rango ${fmt0(s.apMin)} a ${fmt0(s.apMax)} h`),
+      kpi('var(--ref)', 'AC · refuerzos al periodo', `${fmt0(s.acRefHours)}<small>h</small>`, 'horas de refuerzo que hacen los AC para completar'),
+      kpi('var(--ap)', 'AP · media al periodo', `${fmt1(s.apMean)}<small>h</small>`, `<span class="${deltaCls}">${deltaTxt}</span> · rango ${fmt0(s.apMin)} a ${fmt0(s.apMax)} h`),
       kpi('var(--ac)', 'Guardias AC cubiertas por AP', `${s.covered}`, 'guardias AC de un AC de vacaciones que hace un AP (cuentan como horas de guardia AP)'),
-      kpi('var(--bad)', 'Turnos sin cubrir', `${s.uncovered}`, s.uncovered === 0 ? '<span class="good">✓ todo el año cubierto</span>' : '<span class="bad">no hay profesionales disponibles por vacaciones</span>'),
-      kpi('var(--navy)', 'Cobertura del año', `${fmt0(s.coverage)}<small>h</small>`, 'horas totales de guardia y refuerzo, AC y AP'),
+      kpi('var(--bad)', 'Turnos sin cubrir', `${s.uncovered}`, s.uncovered === 0 ? '<span class="good">✓ todo el periodo cubierto</span>' : '<span class="bad">no hay profesionales disponibles por vacaciones</span>'),
+      kpi('var(--navy)', 'Cobertura del periodo', `${fmt0(s.coverage)}<small>h</small>`, 'horas totales de guardia y refuerzo, AC y AP'),
     ].join('');
   }
   for (const id of ['m-title', 'p-title']) $(id).closest('section').hidden = !cur.ok;
@@ -645,7 +658,7 @@ function renderResults() {
 function renderDetails() {
   if (!last.cur.ok) return;
   const s = last.cur.sum;
-  const head = `<thead><tr><th>AC</th>${MONTHS.map((m) => `<th>${m}</th>`).join('')}<th>Año</th></tr></thead>`;
+  const head = `<thead><tr><th>AC</th>${MONTHS.map((m) => `<th>${m}</th>`).join('')}<th>Periodo</th></tr></thead>`;
   const body = s.acMonth.map((row, i) => `<tr><td>AC ${i + 1}</td>${row.map((v) => `<td class="${v < state.acMin ? 'low' : ''}">${fmt0(v)}</td>`).join('')}<td>${fmt0(row.reduce((a, b) => a + b, 0))}</td></tr>`).join('');
   $('det-ac').innerHTML = head + `<tbody>${body}</tbody>`;
   const { res } = last.cur;
@@ -664,7 +677,7 @@ function renderSweepTable() {
       <td class="${s.below > 0 ? 'low' : ''}">${s.below}</td><td>${fmt0(s.acRefHours)}</td>
       <td>${fmt1(s.apMean)}</td><td class="${s.apDelta >= 0 ? '' : 'low'}">${signed(s.apDelta)}</td></tr>`;
   }).join('');
-  $('sweep').innerHTML = `<thead><tr><th>Número de AC</th><th>AC media h/mes</th><th>Peor AC-mes h</th><th>Meses-persona bajo mínimo</th><th>Refuerzos AC h/año</th><th>AP media h/año</th><th>AP Δ frente al objetivo</th></tr></thead><tbody>${rows}</tbody>`;
+  $('sweep').innerHTML = `<thead><tr><th>Número de AC</th><th>AC media h/mes</th><th>Peor AC-mes h</th><th>Meses-persona bajo mínimo</th><th>Refuerzos AC h/periodo</th><th>AP media h/periodo</th><th>AP Δ frente al objetivo</th></tr></thead><tbody>${rows}</tbody>`;
   $('sweep').onclick = (e) => { const t = e.target.closest('[data-n]'); if (t) setNAc(Number(t.dataset.n)); };
 
   // Frase de lectura
@@ -678,7 +691,7 @@ function renderSweepTable() {
   const rd = $('reading');
   if (!ok.length) { rd.textContent = 'Con este número de AP no se puede calcular ningún caso: el grupo AP es demasiado pequeño.'; return; }
   const cur = last.cur.ok ? last.cur.sum : null;
-  const dtxt = (s) => `${fmt1(s.apMean)} h al año (${signed(s.apDelta)} frente a ${state.apTarget})`;
+  const dtxt = (s) => `${fmt1(s.apMean)} h al periodo (${signed(s.apDelta)} frente a ${state.apTarget})`;
   let t = m
     ? `Con hasta <b>${m.sum.nAc} AC</b> todos llegan a ${state.acMin} h cada mes; con ${m.sum.nAc} AC los AP quedan en <b>${dtxt(m.sum)}</b>.`
     : `Ni con 2 AC llegan todos a ${state.acMin} h cada mes.`;
@@ -785,7 +798,7 @@ function renderCharts() {
   const pick = (i) => setNAc(xs[i].n);
   const tipRow = (i, lines) => `<b>${xs[i].n} AC</b><br>${lines}`;
   if (ok.length) {
-    legend($('lg-sw1'), [{ svg: SW.lineAp, label: 'AP media al año' }, { svg: SW.target, label: `Objetivo ${state.apTarget} h` }]);
+    legend($('lg-sw1'), [{ svg: SW.lineAp, label: 'AP media al periodo' }, { svg: SW.target, label: `Objetivo ${state.apTarget} h` }]);
     lineChart($('ch-sw1'), {
       xs, ref: state.apTarget, refLabel: `Objetivo ${state.apTarget} h`, onPick: pick,
       series: [{ values: byX((s) => s.apMean), color: 'var(--ap)' }],
