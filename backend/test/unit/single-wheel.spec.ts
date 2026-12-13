@@ -102,7 +102,7 @@ describe('Rueda única de guardias', () => {
     expect(result).toEqual(days.map((_, i) => [pool[i % pool.length].id]));
   });
 
-  it('no aplica la corrección de la resonancia semanal a la rueda de guardias (5 médicos)', () => {
+  it('no aplica la corrección de la resonancia semanal a la rueda de guardias (5 profesionales)', () => {
     // El lunes de una semana completa no salta un puesto: esa corrección es sólo de la rueda de refuerzos.
     const days = range('2026-02-02', 28);
     const pool = poolOf(5);
@@ -115,7 +115,7 @@ describe('Rueda única de guardias', () => {
   });
 
   it('los refuerzos siguen las ruedas por tipo de día, escalonadas y desplazadas ⌊N/2⌋', () => {
-    // Con 8 médicos las ruedas de refuerzo arrancan en: laborables 4, sábados 6, domingos 0,
+    // Con 8 profesionales las ruedas de refuerzo arrancan en: laborables 4, sábados 6, domingos 0,
     // festivos 2. Cada día se prueba suelto (nadie arrastra descanso) y la guardia es M0.
     const pool = poolOf(8);
     const refuerzoOf = (iso: string): string[] =>
@@ -128,7 +128,7 @@ describe('Rueda única de guardias', () => {
   });
 
   it('el refuerzo del día anterior hace saltar la guardia, que conserva su turno', () => {
-    // 4 médicos. Domingo 11 ene: guardia M0 (rueda única desde 0) y refuerzo M1 (rueda de
+    // 4 profesionales. Domingo 11 ene: guardia M0 (rueda única desde 0) y refuerzo M1 (rueda de
     // domingos desde (2 + ⌊4/2⌋) % 4 = M0, que ya hace la guardia: se salta y sale M1). Lunes: a la rueda única le toca M1, que no ha
     // descansado: se salta con deuda y la guardia es M2; el refuerzo (laborables desde M2)
     // salta a M2, ya elegido, y es M3. Martes: la deuda de M1 se cobra primero.
@@ -143,9 +143,9 @@ describe('Rueda única de guardias', () => {
     ]);
   });
 
-  it('deuda contada: un mismo médico acumula dos deudas en la rueda y la cola FIFO las cobra antes que el puntero', () => {
-    // 5 médicos, una guardia y un refuerzo al día; festivos el 13, el 15 y el 18 de enero.
-    // Sólo se sigue la rueda de refuerzos de laborables (arranca en M2). Con 5 médicos, el lunes
+  it('deuda contada: un mismo profesional acumula dos deudas en la rueda y la cola FIFO las cobra antes que el puntero', () => {
+    // 5 profesionales, una guardia y un refuerzo al día; festivos el 13, el 15 y el 18 de enero.
+    // Sólo se sigue la rueda de refuerzos de laborables (arranca en M2). Con 5 profesionales, el lunes
     // 19 ene (semana completa) el puntero de esa rueda salta un puesto sin deuda (resonancia semanal).
     //  - 12 ene: refuerzo M2.
     //  - 14 ene: toca M3, que ayer hizo el refuerzo festivo: se salta (deuda M3) y sale M4.
@@ -186,19 +186,19 @@ describe('Rueda única de guardias', () => {
       );
     };
 
-    it.each([7, 14, 21])('con %i médicos, cada N días la rueda gira un puesto sin deuda', (n) => {
+    it.each([7, 14, 21])('con %i profesionales, cada N días la rueda gira un puesto sin deuda', (n) => {
       const result = guardias(n, 6 * n);
       expect(result).toEqual(result.map((_, i) => rotated(i, n)));
     });
 
-    it.each([7, 14, 21])('con %i médicos, cada vuelta de N días todos hacen exactamente una guardia', (n) => {
+    it.each([7, 14, 21])('con %i profesionales, cada vuelta de N días todos hacen exactamente una guardia', (n) => {
       const result = guardias(n, 6 * n);
       for (let lap = 0; lap < 6; lap += 1) {
         expect(new Set(result.slice(lap * n, (lap + 1) * n)).size).toBe(n);
       }
     });
 
-    it('con 7 médicos, nadie cae siempre el mismo día de la semana', () => {
+    it('con 7 profesionales, nadie cae siempre el mismo día de la semana', () => {
       const result = guardias(7, 7 * 8);
       const weekdaysOf = (id: string) =>
         new Set(result.flatMap((doctor, i) => (doctor === id ? [i % 7] : [])));
@@ -207,12 +207,12 @@ describe('Rueda única de guardias', () => {
       }
     });
 
-    it('sin la corrección, con 7 médicos cada uno cae siempre el mismo día', () => {
+    it('sin la corrección, con 7 profesionales cada uno cae siempre el mismo día', () => {
       const result = guardias(7, 7 * 8, { breakLapResonance: false });
       expect(result).toEqual(result.map((_, i) => `M${i % 7}`));
     });
 
-    it.each([5, 8, 13])('con %i médicos (no múltiplo de 7) la rueda no gira', (n) => {
+    it.each([5, 8, 13])('con %i profesionales (no múltiplo de 7) la rueda no gira', (n) => {
       const result = guardias(n, 6 * n);
       expect(result).toEqual(result.map((_, i) => `M${i % n}`));
     });
@@ -231,7 +231,7 @@ describe('Rueda única de guardias', () => {
       expect(guardias).toEqual(guardias.map((_, i) => order[i % order.length]));
     });
 
-    it('la guardia AP reparte el año con diferencia máxima de 1 entre médicos y respeta el descanso', () => {
+    it('la guardia AP reparte el año con diferencia máxima de 1 entre profesionales y respeta el descanso', () => {
       const { ap } = generateRotas(
         YEAR_2026,
         AC_POOL_4,
@@ -260,7 +260,7 @@ describe('Rueda única de guardias', () => {
   });
 });
 
-describe('Corrección de la resonancia semanal con 5 médicos (rueda de refuerzos de laborables)', () => {
+describe('Corrección de la resonancia semanal con 5 profesionales (rueda de refuerzos de laborables)', () => {
   const five = poolOf(5);
   // De lunes a sábado: cada día una guardia y un refuerzo.
   const days = range('2026-01-12', 70).filter((d) => d.date.getUTCDay() !== 0);
@@ -272,16 +272,16 @@ describe('Corrección de la resonancia semanal con 5 médicos (rueda de refuerzo
     return days.flatMap((d, i) => (d.date.getUTCDay() === 5 ? [assigned[i][1].id] : []));
   };
 
-  it('con la corrección, el refuerzo de los viernes rota entre varios médicos', () => {
+  it('con la corrección, el refuerzo de los viernes rota entre varios profesionales', () => {
     expect(new Set(refuerzosDeLosViernes()).size).toBeGreaterThanOrEqual(3);
   });
 
-  it('sin la corrección, el refuerzo de los viernes rota entre menos médicos', () => {
+  it('sin la corrección, el refuerzo de los viernes rota entre menos profesionales', () => {
     const sin = new Set(refuerzosDeLosViernes({ breakWeeklyResonance: false })).size;
     expect(sin).toBeLessThan(new Set(refuerzosDeLosViernes()).size);
   });
 
-  it.each([4, 17])('con %i médicos el cuadrante es idéntico con o sin la corrección', (n) => {
+  it.each([4, 17])('con %i profesionales el cuadrante es idéntico con o sin la corrección', (n) => {
     const yearDays = classifyYear(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
     const input = {
       pool: poolOf(n),
@@ -295,7 +295,7 @@ describe('Corrección de la resonancia semanal con 5 médicos (rueda de refuerzo
 
 describe('Refuerzos y descanso en la rueda única', () => {
   it('el segundo refuerzo toma los dos siguientes de la rueda de festivos', () => {
-    // 6 médicos: la rueda de refuerzos de festivos arranca en (⌊3·6/4⌋ + ⌊6/2⌋) % 6 = 1.
+    // 6 profesionales: la rueda de refuerzos de festivos arranca en (⌊3·6/4⌋ + ⌊6/2⌋) % 6 = 1.
     const result = ids(
       assignSingleWheel({
         pool: poolOf(6),
@@ -317,11 +317,11 @@ describe('Refuerzos y descanso en la rueda única', () => {
     expect(result[2]).toEqual(['M1']);
   });
 
-  it('lanza InfeasiblePoolError con el mensaje de siempre si no hay médicos distintos suficientes', () => {
+  it('lanza InfeasiblePoolError con el mensaje de siempre si no hay profesionales distintos suficientes', () => {
     const run = () =>
       assignSingleWheel({ pool: poolOf(3), days: range('2026-01-05', 1), requiredByDay: [4] });
     expect(run).toThrow(InfeasiblePoolError);
-    expect(run).toThrow('No hay suficientes médicos elegibles el 2026-01-05. El grupo es demasiado pequeño.');
+    expect(run).toThrow('No hay suficientes profesionales elegibles el 2026-01-05. El grupo es demasiado pequeño.');
   });
 });
 
@@ -381,7 +381,7 @@ describe('Rueda única con continuación del año anterior', () => {
   });
 
   it('las ruedas de refuerzo sin puntero continuado usan su arranque por defecto', () => {
-    // Sábado con 4 médicos: guardia M0 y refuerzo en la rueda de sábados, por defecto
+    // Sábado con 4 profesionales: guardia M0 y refuerzo en la rueda de sábados, por defecto
     // ⌊4/4⌋ + ⌊4/2⌋ = 3. Sólo hay puntero continuado para la de laborables.
     const result = ids(
       assignSingleWheel({

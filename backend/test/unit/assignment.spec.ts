@@ -140,7 +140,7 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     }
   });
 
-  it('cada día tiene una guardia AP y al menos un refuerzo, con médicos distintos', () => {
+  it('cada día tiene una guardia AP y al menos un refuerzo, con profesionales distintos', () => {
     const rota = generateRota(YEAR_2026, 'AP', AP_POOL_8, dayClassifications, DEFAULT_SHIFT_CONFIG);
 
     for (const day of rota.schedule) {
@@ -218,13 +218,13 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     expect(rota.warnings).toHaveLength(1);
     expect(rota.warnings[0]).toMatch(/demasiado pequeño para AP/);
     expect(rota.warnings[0]).toContain(`${capacity}h`);
-    expect(rota.warnings[0]).toContain(`al menos ${Math.ceil(capacity / 425)} médicos`);
-    expect(rota.warnings[0]).toContain('17 médicos quedan por encima del máximo de 425h');
+    expect(rota.warnings[0]).toContain(`al menos ${Math.ceil(capacity / 425)} profesionales`);
+    expect(rota.warnings[0]).toContain('17 profesionales quedan por encima del máximo de 425h');
     expect(rota.warnings[0]).toContain(`sobran ${excessHours}h en total`);
     expect(rota.doctorsPerDay).toBe(1);
   });
 
-  it('reparte guardias y refuerzos AP por igual entre los médicos', () => {
+  it('reparte guardias y refuerzos AP por igual entre los profesionales', () => {
     const rota = generateRota(YEAR_2026, 'AP', AP_POOL_17, dayClassifications, DEFAULT_SHIFT_CONFIG);
     const guardiaCounts = rota.stats.doctors.map(
       (doctor) =>
@@ -240,7 +240,7 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     const rota = generateRota(YEAR_2026, 'AP', AP_POOL_8, dayClassifications, DEFAULT_SHIFT_CONFIG);
 
     expect(rota.schedule).toHaveLength(365);
-    // Suma por médico (`durationHours` propio del refuerzo, si no el de la guardia del
+    // Suma por profesional (`durationHours` propio del refuerzo, si no el de la guardia del
     // día): con la guardia AP y el refuerzo en horarios distintos, `day.durationHours *
     // day.doctors.length` ya no vale (contaría el refuerzo con las horas de la guardia).
     const capacity = rota.schedule.reduce(
@@ -258,14 +258,14 @@ describe('AP rota — guardia AP y refuerzos del día', () => {
     expect(rota.warnings).toHaveLength(1);
     expect(rota.warnings[0]).toMatch(/demasiado pequeño para AP/);
     expect(rota.warnings[0]).toContain(`${capacity}h`);
-    expect(rota.warnings[0]).toContain(`al menos ${Math.ceil(capacity / 425)} médicos`);
-    expect(rota.warnings[0]).toContain('8 médicos quedan por encima del máximo de 425h');
+    expect(rota.warnings[0]).toContain(`al menos ${Math.ceil(capacity / 425)} profesionales`);
+    expect(rota.warnings[0]).toContain('8 profesionales quedan por encima del máximo de 425h');
     expect(rota.warnings[0]).toContain(`sobran ${excessHours}h en total`);
   });
 
   it('rechaza un pool AP que no cubre guardia y dos refuerzos con descanso', () => {
     expect(() => generateRota(YEAR_2026, 'AP', AP_POOL_5, dayClassifications, DEFAULT_SHIFT_CONFIG)).toThrow(
-      /demasiado pequeño para AP. Se necesitan al menos 6 médicos/i,
+      /demasiado pequeño para AP. Se necesitan al menos 6 profesionales/i,
     );
   });
 });
@@ -430,7 +430,7 @@ describe('generateRotas — AC y AP en una sola generación', () => {
 
     expect(rotas.ac.warnings).toHaveLength(2);
     expect(rotas.ac.warnings[0]).toMatch(/demasiado grande para AC/);
-    expect(rotas.ac.warnings[1]).toMatch(/^No hay hueco para más refuerzos y algunos médicos AC quedan por debajo de 135h en el mes: /);
+    expect(rotas.ac.warnings[1]).toMatch(/^No hay hueco para más refuerzos y algunos profesionales AC quedan por debajo de 135h en el mes: /);
     expect(rotas.ac.warnings[1]).toMatch(/Dr\. AC \d \(enero, faltan \d+h\)/);
   });
 });
@@ -585,7 +585,7 @@ describe('AC rota — cobertura fija y validación de pool', () => {
     }
     expect(rota.warnings).toHaveLength(1);
     expect(rota.warnings[0]).toMatch(/demasiado grande para AC/);
-    expect(rota.warnings[0]).toContain('8 médicos quedan por debajo del mínimo de 1620h');
+    expect(rota.warnings[0]).toContain('8 profesionales quedan por debajo del mínimo de 1620h');
     for (const doctor of rota.stats.doctors) {
       expect(doctor.hoursVsTarget).toBeLessThan(0);
     }
@@ -639,7 +639,7 @@ describe('Continuidad con el año anterior', () => {
     );
   });
 
-  it('sin médicos en común con el año anterior no hay continuación y todo sigue el orden recibido', () => {
+  it('sin profesionales en común con el año anterior no hay continuación y todo sigue el orden recibido', () => {
     const otherPool = AC_POOL_4.map((doctor) => ({ ...doctor, id: `otro-${doctor.id}` }));
     const { ac } = generateRotas(YEAR_2026, otherPool, AP_POOL_17, days2026, DEFAULT_SHIFT_CONFIG, dayBefore2026, {
       days: days2025,

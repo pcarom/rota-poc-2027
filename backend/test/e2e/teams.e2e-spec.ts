@@ -54,7 +54,7 @@ describe('Equipos', () => {
     });
   }
 
-  it('siempre hay al menos un equipo: el equipo principal, sin médicos', async () => {
+  it('siempre hay al menos un equipo: el equipo principal, sin profesionales', async () => {
     const teams = await listTeams();
     expect(teams).toEqual([
       { id: expect.any(Number), name: DEFAULT_TEAM_NAME, doctors: [], shift_config: DEFAULT_SHIFT_CONFIG },
@@ -103,7 +103,7 @@ describe('Equipos', () => {
     expect(duplicated.json().message).toBe(`Ya existe un equipo llamado «${DEFAULT_TEAM_NAME}».`);
   });
 
-  it('sustituye la lista de médicos de un equipo', async () => {
+  it('sustituye la lista de profesionales de un equipo', async () => {
     const [team] = await listTeams();
     const response = await app.inject({
       method: 'PUT',
@@ -120,26 +120,26 @@ describe('Equipos', () => {
     expect((await listTeams())[0].doctors).toEqual(TEAM_DOCTORS);
   });
 
-  it('valida la lista de médicos con mensajes en español', async () => {
+  it('valida la lista de profesionales con mensajes en español', async () => {
     const [team] = await listTeams();
     const put = (doctors: unknown) =>
       app.inject({ method: 'PUT', url: `/api/v1/teams/${team.id}/doctors`, payload: { doctors } });
 
     const notList = await put('no');
     expect(notList.statusCode).toBe(400);
-    expect(notList.json().message).toContain('la lista de médicos debe ser una lista');
+    expect(notList.json().message).toContain('la lista de profesionales debe ser una lista');
 
     const empty = await put([]);
     expect(empty.statusCode).toBe(400);
-    expect(empty.json().message).toContain('la lista de médicos no puede estar vacía');
+    expect(empty.json().message).toContain('la lista de profesionales no puede estar vacía');
 
     const badGroup = await put([{ ...TEAM_DOCTORS[0], rota_type: 'XX' }]);
     expect(badGroup.statusCode).toBe(400);
-    expect(badGroup.json().message).toContain('doctors.0.el grupo del médico debe ser AC o AP');
+    expect(badGroup.json().message).toContain('doctors.0.el grupo del profesional debe ser AC o AP');
 
     const duplicated = await put([TEAM_DOCTORS[0], { ...TEAM_DOCTORS[1], id: TEAM_DOCTORS[0].id }]);
     expect(duplicated.statusCode).toBe(400);
-    expect(duplicated.json().message).toBe('Hay médicos con el identificador repetido: doc-001.');
+    expect(duplicated.json().message).toBe('Hay profesionales con el identificador repetido: doc-001.');
   });
 
   it('devuelve 404 en español para un equipo inexistente', async () => {

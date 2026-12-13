@@ -68,7 +68,7 @@ export class TeamsService implements OnApplicationBootstrap {
     }
     if (repeated.size > 0) {
       throw new BadRequestException(
-        `Hay médicos con el identificador repetido: ${[...repeated].join(', ')}.`,
+        `Hay profesionales con el identificador repetido: ${[...repeated].join(', ')}.`,
       );
     }
     team.doctors = doctors.map(({ id, name, department, rota_type }) => ({ id, name, department, rota_type }));

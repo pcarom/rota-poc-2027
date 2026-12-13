@@ -15,10 +15,10 @@ const CABECERA_CUADRANTE = [
   'Fecha',
   'Día',
   'Tipo de día',
-  'Médico AC',
+  'Profesional AC',
   'Horario AC',
   'Horas AC',
-  'Médico AP',
+  'Profesional AP',
   'Horario AP',
   'Horas AP',
   'Refuerzos',
@@ -27,7 +27,7 @@ const CABECERA_CUADRANTE = [
 ];
 
 const CABECERA_ESTADISTICAS = [
-  'Médico',
+  'Profesional',
   'Horas guardia',
   'Horas refuerzo',
   'Horas totales',
@@ -59,7 +59,7 @@ const CABECERA_DIAS = [
   'Tipo de día',
   'Semana',
   'Mes',
-  'Médico',
+  'Profesional',
   'Papel',
   'Horario',
   'Horas guardia',
@@ -68,7 +68,7 @@ const CABECERA_DIAS = [
 ];
 
 const CABECERA_SEMANAS = [
-  'Médico',
+  'Profesional',
   'Semana',
   'Desde',
   'Hasta',
@@ -79,10 +79,10 @@ const CABECERA_SEMANAS = [
   'Horas totales',
 ];
 
-const CABECERA_MESES = ['Médico', 'Mes', 'Guardias', 'Horas guardia', 'Refuerzos', 'Horas refuerzo', 'Horas totales'];
+const CABECERA_MESES = ['Profesional', 'Mes', 'Guardias', 'Horas guardia', 'Refuerzos', 'Horas refuerzo', 'Horas totales'];
 
 const CABECERA_TOTALES_BLOQUE = [
-  'Médico',
+  'Profesional',
   'Guardias',
   'Horas guardia',
   'Refuerzos',
@@ -177,7 +177,7 @@ describe('Exportación del cuadrante a Excel', () => {
   }
 
   // Lee un bloque (AC o AP) de la hoja «Totales»: fila de título, cabecera, una fila por
-  // médico y la fila «Total X».
+  // profesional y la fila «Total X».
   function bloqueTotales(sheet: Worksheet, tipo: 'AC' | 'AP') {
     let inicio = -1;
     for (let numero = 1; numero <= sheet.rowCount; numero += 1) {
@@ -285,7 +285,7 @@ describe('Exportación del cuadrante a Excel', () => {
     expect(laborable.getCell(12).value).toBe(7);
   });
 
-  it('marca con «(AC)» los refuerzos que hace un médico AC', async () => {
+  it('marca con «(AC)» los refuerzos que hace un profesional AC', async () => {
     const [ac] = await generar();
     const dia = ac.schedule.find((day: { doctors: { role: string }[] }) =>
       day.doctors.some((doctor) => doctor.role === 'refuerzo'),
@@ -326,7 +326,7 @@ describe('Exportación del cuadrante a Excel', () => {
     expect(generacion.statusCode).toBe(201);
     const [ac2027, ap2027] = generacion.json();
 
-    // Todos los médicos de schedule[].doctors traen sus horas e inicio/fin propios.
+    // Todos los profesionales de schedule[].doctors traen sus horas e inicio/fin propios.
     for (const dia of [...ac2027.schedule, ...ap2027.schedule]) {
       for (const doctor of dia.doctors) {
         expect(typeof doctor.duration_hours).toBe('number');
@@ -364,7 +364,7 @@ describe('Exportación del cuadrante a Excel', () => {
     expect(sabado.getCell(12).value).toBe(12);
   });
 
-  it('las hojas de estadísticas tienen una fila por médico y las columnas esperadas, con horas de guardia y refuerzo', async () => {
+  it('las hojas de estadísticas tienen una fila por profesional y las columnas esperadas, con horas de guardia y refuerzo', async () => {
     await generar();
 
     const workbook = await cargarLibro((await exportar()).rawPayload);
@@ -485,7 +485,7 @@ describe('Exportación del cuadrante a Excel', () => {
         let sumaDesviacion = 0;
 
         for (const doctor of rota.stats.doctors) {
-          const fila = medicos.find((candidata) => candidata['Médico'] === doctor.doctor_name)!;
+          const fila = medicos.find((candidata) => candidata['Profesional'] === doctor.doctor_name)!;
           expect(fila).toBeDefined();
           expect(Number(fila['Horas guardia'])).toBe(doctor.guardia_hours);
           expect(Number(fila['Horas refuerzo'])).toBe(doctor.refuerzo_hours);
@@ -554,7 +554,7 @@ describe('Exportación del cuadrante a Excel', () => {
         const meses = filasObjeto(workbook.getWorksheet(`Meses ${tipo}`)!);
 
         for (const doctor of rota.stats.doctors) {
-          const diasDoctor = dias.filter((fila) => fila['Médico'] === doctor.doctor_name);
+          const diasDoctor = dias.filter((fila) => fila['Profesional'] === doctor.doctor_name);
           const sumaDias = diasDoctor.reduce((acumulado, fila) => acumulado + Number(fila['Horas']), 0);
           const sumaDiasGuardia = diasDoctor.reduce((acumulado, fila) => acumulado + Number(fila['Horas guardia']), 0);
           const sumaDiasRefuerzo = diasDoctor.reduce((acumulado, fila) => acumulado + Number(fila['Horas refuerzo']), 0);
@@ -562,11 +562,11 @@ describe('Exportación del cuadrante a Excel', () => {
           expect(sumaDiasGuardia).toBe(doctor.guardia_hours);
           expect(sumaDiasRefuerzo).toBe(doctor.refuerzo_hours);
 
-          const semanasDoctor = semanas.filter((fila) => fila['Médico'] === doctor.doctor_name);
+          const semanasDoctor = semanas.filter((fila) => fila['Profesional'] === doctor.doctor_name);
           const sumaSemanas = semanasDoctor.reduce((acumulado, fila) => acumulado + Number(fila['Horas totales']), 0);
           expect(sumaSemanas).toBe(doctor.total_hours);
 
-          const mesesDoctor = meses.filter((fila) => fila['Médico'] === doctor.doctor_name);
+          const mesesDoctor = meses.filter((fila) => fila['Profesional'] === doctor.doctor_name);
           const sumaMeses = mesesDoctor.reduce((acumulado, fila) => acumulado + Number(fila['Horas totales']), 0);
           expect(sumaMeses).toBe(doctor.total_hours);
 

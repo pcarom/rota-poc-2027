@@ -69,7 +69,7 @@ describe('TeamsService', () => {
     expect(service.teams().map((team) => team.name)).toEqual(['Equipo principal', 'Pediatría Sur']);
   });
 
-  it('sustituye la lista de médicos con PUT y actualiza el equipo seleccionado', () => {
+  it('sustituye la lista de profesionales con PUT y actualiza el equipo seleccionado', () => {
     load();
     service.select(1);
     const doctors = [{ id: 'doc-1', name: 'Dr. A', department: '', rota_type: 'AC' as const }];

@@ -52,7 +52,7 @@ export class RotaService {
       .filter((doctorId) => request.ap_pool.some((doctor) => doctor.id === doctorId));
     if (sharedIds.length > 0) {
       throw new BadRequestException(
-        `Un médico sólo puede pertenecer a un grupo: ${sharedIds.join(', ')} está en AC y en AP.`,
+        `Un profesional sólo puede pertenecer a un grupo: ${sharedIds.join(', ')} está en AC y en AP.`,
       );
     }
 
@@ -260,7 +260,7 @@ export class RotaService {
       });
       if (!assignment) {
         throw new NotFoundException(
-          `El médico ${request.old_doctor_id} no está asignado el ${request.date}.`,
+          `El profesional ${request.old_doctor_id} no está asignado el ${request.date}.`,
         );
       }
 
@@ -272,7 +272,7 @@ export class RotaService {
       );
       if (hasConflict) {
         throw new BadRequestException(
-          `El médico ${request.new_doctor_id} ya tiene una asignación el ${request.date}.`,
+          `El profesional ${request.new_doctor_id} ya tiene una asignación el ${request.date}.`,
         );
       }
 
@@ -311,12 +311,12 @@ export class RotaService {
       const dayAssignments = rota.assignments.filter((candidate) => candidate.date === request.date);
       if (dayAssignments.length === 0) {
         throw new NotFoundException(
-          `No hay ninguna guardia el ${request.date} a la que añadir un médico.`,
+          `No hay ninguna guardia el ${request.date} a la que añadir un profesional.`,
         );
       }
       if (dayAssignments.some((candidate) => candidate.doctorId === request.doctor_id)) {
         throw new BadRequestException(
-          `El médico ${request.doctor_id} ya tiene una asignación el ${request.date}.`,
+          `El profesional ${request.doctor_id} ya tiene una asignación el ${request.date}.`,
         );
       }
 
@@ -347,7 +347,7 @@ export class RotaService {
 
   private assertInPool(rota: RotaEntity, doctorId: string): void {
     if (!(rota.pool as DoctorInput[]).some((doctor) => doctor.id === doctorId)) {
-      throw new BadRequestException(`El médico ${doctorId} no pertenece al grupo original.`);
+      throw new BadRequestException(`El profesional ${doctorId} no pertenece al grupo original.`);
     }
   }
 

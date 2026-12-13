@@ -51,7 +51,7 @@ Los festivos especiales (`backend/src/common/sanidad-holidays.ts`) son festivo a
 
 El `minPool` se calcula con el pico anual de plazas del grupo: 2 en AC (1 × 2) y 6 en AP (guardia + 2 refuerzos, × 2 por el descanso).
 
-Si el pool AC es demasiado grande para que cada médico llegue a su mínimo con esa cobertura, el algoritmo **no falla**: genera el cuadrante y añade a `warnings` un aviso ("El grupo de N médicos es demasiado grande para AC: el objetivo de Xh supera la capacidad anual de cobertura de Yh. K médicos quedan por debajo del mínimo de Mh; faltan Zh en total."). En AP ocurre al revés: si el pool es demasiado pequeño y la cobertura anual superaría el máximo de 425h por médico, también genera con aviso ("El grupo de N médicos es demasiado pequeño para AP: la cobertura anual de Yh supera el máximo de 425h por médico (se necesitan al menos M médicos). K médicos quedan por encima del máximo de 425h; sobran Zh en total."). Un pool AP grande es válido: cada médico simplemente hace menos horas.
+Si el pool AC es demasiado grande para que cada profesional llegue a su mínimo con esa cobertura, el algoritmo **no falla**: genera el cuadrante y añade a `warnings` un aviso ("El grupo de N profesionales es demasiado grande para AC: el objetivo de Xh supera la capacidad anual de cobertura de Yh. K profesionales quedan por debajo del mínimo de Mh; faltan Zh en total."). En AP ocurre al revés: si el pool es demasiado pequeño y la cobertura anual superaría el máximo de 425h por profesional, también genera con aviso ("El grupo de N profesionales es demasiado pequeño para AP: la cobertura anual de Yh supera el máximo de 425h por profesional (se necesitan al menos M profesionales). K profesionales quedan por encima del máximo de 425h; sobran Zh en total."). Un pool AP grande es válido: cada profesional simplemente hace menos horas.
 
 ### 3. Refuerzos AC por horas mensuales (`planAcRefuerzos`)
 
@@ -61,7 +61,7 @@ Tras asignar las guardias AC, para cada mes se ordenan los AC por horas que les 
 - no tiene ya una asignación ese día ni el anterior (no es su día de descanso);
 - ese día aún queda un refuerzo libre (`refuerzosForDay`).
 
-Cada refuerzo suma las horas de refuerzo del día (7 h o 12 h) y se guarda en el cuadrante AC con `role: 'refuerzo'` y su propio horario. Se repite hasta llegar a 135h. Si no hay hueco, se añade un único aviso: «No hay hueco para más refuerzos y algunos médicos AC quedan por debajo de 135h en el mes: Dr. X (febrero, faltan 5h); …». Los refuerzos reservados se descuentan de los que cubre AP ese día.
+Cada refuerzo suma las horas de refuerzo del día (7 h o 12 h) y se guarda en el cuadrante AC con `role: 'refuerzo'` y su propio horario. Se repite hasta llegar a 135h. Si no hay hueco, se añade un único aviso: «No hay hueco para más refuerzos y algunos profesionales AC quedan por debajo de 135h en el mes: Dr. X (febrero, faltan 5h); …». Los refuerzos reservados se descuentan de los que cubre AP ese día.
 
 Con el grupo real de 4 AC salen unos 37 refuerzos AC en 2026; febrero y los meses de 30 días son los que más los necesitan.
 
@@ -200,7 +200,7 @@ Replica cómo se hacen hoy los cuadrantes a mano. Duraciones, `doctors_per_day`,
 
 **Día de descanso: saltar y conservar turno.** Un médico no está descansado si hizo guardia el día anterior (en cualquier rueda del mismo tipo de rota) o ya ha sido elegido ese mismo día. Al llenar un día se consideran primero, en orden FIFO, los médicos pendientes de esa rueda y después la rueda desde su puntero. Al médico de la rueda que no está descansado se le salta, el puntero avanza y se anota una deuda en la cola de pendientes de esa rueda. Cada salto genera una deuda, aunque el médico ya tuviera otras: la cola admite al mismo médico varias veces (FIFO de turnos debidos). Elegir a un médico desde la cola consume UNA deuda, y un médico nunca sale dos veces el mismo día aunque acumule varias.
 
-**Descanso blando.** Si en todo el grupo no hay suficientes descansados para cubrir el día, se completa con no descansados en el orden de la rueda (pendientes primero). Esos huecos no generan deuda nueva. Esta rama es inalcanzable desde `generateRota`: el tamaño mínimo del grupo (2 × pico de cobertura) garantiza siempre suficientes descansados, y sólo existe por robustez ante llamadas directas a `assignSingleWheel`. Si aun así no hay suficientes médicos distintos se lanza `InfeasiblePoolError` («No hay suficientes médicos elegibles el …»).
+**Descanso blando.** Si en todo el grupo no hay suficientes descansados para cubrir el día, se completa con no descansados en el orden de la rueda (pendientes primero). Esos huecos no generan deuda nueva. Esta rama es inalcanzable desde `generateRota`: el tamaño mínimo del grupo (2 × pico de cobertura) garantiza siempre suficientes descansados, y sólo existe por robustez ante llamadas directas a `assignSingleWheel`. Si aun así no hay suficientes profesionales distintos se lanza `InfeasiblePoolError` («No hay suficientes profesionales elegibles el …»).
 
 **Compromisos.** El reparto por rueda es exacto (±1) mientras no haya choques; los choques se compensan con la cola de pendientes, pero no se optimiza el equilibrio global de horas, por lo que pueden aparecer avisos de horas que un método por recuento evitaría.
 

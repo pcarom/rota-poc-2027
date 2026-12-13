@@ -329,7 +329,7 @@ describe('App', () => {
       {
         statusCode: 400,
         message:
-          'El grupo de 8 médicos es demasiado grande para AC: el objetivo de 12960h supera la capacidad anual de cobertura de 6627h.',
+          'El grupo de 8 profesionales es demasiado grande para AC: el objetivo de 12960h supera la capacidad anual de cobertura de 6627h.',
         error: 'Bad Request',
       },
       { status: 400, statusText: 'Bad Request' }
@@ -385,7 +385,7 @@ describe('App', () => {
       {
         ...mockAcRotaResponse,
         warnings: [
-          'El grupo de 8 médicos es demasiado grande para AC: el objetivo de 12960h supera la capacidad anual de cobertura de 6627h. 8 médicos quedan por debajo del mínimo de 1620h; faltan 6333h en total.',
+          'El grupo de 8 profesionales es demasiado grande para AC: el objetivo de 12960h supera la capacidad anual de cobertura de 6627h. 8 profesionales quedan por debajo del mínimo de 1620h; faltan 6333h en total.',
         ],
       },
       mockApRotaResponse,
@@ -398,7 +398,7 @@ describe('App', () => {
     const warningNotif = notifications.find((n) => n.type === 'warning');
     expect(warningNotif).toBeTruthy();
     expect(warningNotif!.message).toContain('Cuadrantes AC y AP generados con advertencias');
-    expect(warningNotif!.message).toContain('AC: El grupo de 8 médicos');
+    expect(warningNotif!.message).toContain('AC: El grupo de 8 profesionales');
     expect(warningNotif!.message).toContain('faltan 6333h en total');
     expect(fixture.componentInstance['hasAcRota']()).toBe(true);
   });
@@ -681,7 +681,7 @@ describe('App', () => {
     });
   });
 
-  describe('soltar un médico sobre un día', () => {
+  describe('soltar un profesional sobre un día', () => {
     type Ref = { doctor_id: string; doctor_name: string; role?: 'guardia' | 'refuerzo' };
     const drop = (acDoctors: Ref[], newDoctor = mockDoctors[1], apDoctors: Ref[] = []) => ({
       date: '2026-01-01',
@@ -786,7 +786,7 @@ describe('App', () => {
       expect(app['hasApRota']()).toBe(true);
     });
 
-    it('si el médico ya tiene guardia o refuerzo ese día avisa y no abre el diálogo', () => {
+    it('si el profesional ya tiene guardia o refuerzo ese día avisa y no abre el diálogo', () => {
       const { app, notifications } = setup();
 
       app.onDoctorDropped(drop([garcia], mockDoctors[0]));
@@ -794,17 +794,17 @@ describe('App', () => {
       expect(app['pendingReplacement']()).toBeNull();
       const last = notifications.notifications().at(-1);
       expect(last?.type).toBe('warning');
-      expect(last?.message).toBe('Ese médico ya tiene una guardia o un refuerzo este día.');
+      expect(last?.message).toBe('Ese profesional ya tiene una guardia o un refuerzo este día.');
     });
 
-    it('sin médicos de su grupo ese día mantiene el aviso actual', () => {
+    it('sin profesionales de su grupo ese día mantiene el aviso actual', () => {
       const { app, notifications } = setup();
 
       app.onDoctorDropped(drop([]));
 
       expect(app['pendingReplacement']()).toBeNull();
       expect(notifications.notifications().at(-1)?.message).toBe(
-        'No hay ninguna sustitución disponible para ese médico en este día.',
+        'No hay ninguna sustitución disponible para ese profesional en este día.',
       );
     });
   });
@@ -877,7 +877,7 @@ describe('App', () => {
       return { fixture, app: fixture.componentInstance, notifications: TestBed.inject(NotificationService) };
     }
 
-    it('muestra el desplegable de equipos encima de la lista de médicos con el primero seleccionado', () => {
+    it('muestra el desplegable de equipos encima de la lista de profesionales con el primero seleccionado', () => {
       const { fixture } = setup();
       const pool: HTMLElement = fixture.nativeElement.querySelector('app-doctor-pool');
       const select: HTMLSelectElement = pool.querySelector('#team-select')!;
@@ -938,9 +938,9 @@ describe('App', () => {
       app.onDoctorsFileLoaded({ fileName: 'equipo.csv', doctors: uploaded });
       fixture.detectChanges();
       const dialog: HTMLElement = fixture.nativeElement.querySelector('.confirm-dialog-backdrop');
-      expect(dialog.textContent).toContain('Cargar lista de médicos');
+      expect(dialog.textContent).toContain('Cargar lista de profesionales');
       expect(dialog.textContent).toContain(
-        'Se sustituirá la lista del equipo «Equipo principal» (3 médicos) por la de «equipo.csv»: 2 médicos, 1 AC y 1 AP. Los cuadrantes ya generados conservan sus médicos hasta que los regenere. ¿Desea continuar?',
+        'Se sustituirá la lista del equipo «Equipo principal» (3 profesionales) por la de «equipo.csv»: 2 profesionales, 1 AC y 1 AP. Los cuadrantes ya generados conservan sus profesionales hasta que los regenere. ¿Desea continuar?',
       );
 
       (dialog.querySelector('.btn-confirm') as HTMLButtonElement).click();
@@ -954,7 +954,7 @@ describe('App', () => {
       expect(fixture.nativeElement.querySelector('.confirm-dialog-backdrop')).toBeFalsy();
       expect(fixture.nativeElement.querySelectorAll('app-doctor-card').length).toBe(1);
       expect(notifications.notifications().at(-1)?.message).toBe(
-        'Lista de médicos del equipo «Equipo principal» sustituida: 2 médicos. Regenere los cuadrantes para usarla.',
+        'Lista de profesionales del equipo «Equipo principal» sustituida: 2 profesionales. Regenere los cuadrantes para usarla.',
       );
     });
 
@@ -966,10 +966,10 @@ describe('App', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('.confirm-dialog-backdrop')).toBeFalsy();
 
-      app.onDoctorsFileError('No se ha podido leer «x.csv»: El fichero no contiene ningún médico.');
+      app.onDoctorsFileError('No se ha podido leer «x.csv»: El fichero no contiene ningún profesional.');
       const last = notifications.notifications().at(-1);
       expect(last?.type).toBe('error');
-      expect(last?.message).toBe('No se ha podido leer «x.csv»: El fichero no contiene ningún médico.');
+      expect(last?.message).toBe('No se ha podido leer «x.csv»: El fichero no contiene ningún profesional.');
     });
 
     it('crea un equipo desde el diálogo y pasa a él', () => {
@@ -1076,7 +1076,7 @@ describe('App', () => {
       fixture.detectChanges();
       const dialog: HTMLElement = fixture.nativeElement.querySelector('.confirm-dialog-backdrop');
       expect(dialog.textContent).toContain(
-        'Se borrará el equipo «Urgencias Norte» con su lista de médicos y todos sus cuadrantes, de todos los años.',
+        'Se borrará el equipo «Urgencias Norte» con su lista de profesionales y todos sus cuadrantes, de todos los años.',
       );
       (dialog.querySelector('.btn-confirm') as HTMLButtonElement).click();
       httpTesting.expectOne('/api/v1/teams/2').flush(null, { status: 204, statusText: 'No Content' });

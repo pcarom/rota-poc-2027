@@ -8,6 +8,8 @@ A partir de ahora, toda la comunicación, documentación y comentarios de códig
 
 Aplicación de Asignación de Guardias Médicas — una PoC para la planificación automatizada de guardias para médicos en hospitales españoles. Monorepo con un backend NestJS y un frontend Angular 19+.
 
+La interfaz habla de **profesionales** (médicos o enfermeros); el código, la API y la base de datos conservan `doctor` por compatibilidad.
+
 ## Estructura del Repositorio
 
 - `backend/` — NestJS 11 / TypeScript / TypeORM / MySQL
@@ -133,10 +135,10 @@ backend vive, usa `/api/v1/config`, que devuelve `{"city":"Alicante"}`.
 Abre `http://localhost:4200` con las herramientas de navegador y recorre las
 pantallas, haciendo captura de cada una:
 
-1. **Carga inicial sin cuadrante** — cabecera, banner de aviso, grupo de médicos, calendario vacío
+1. **Carga inicial sin cuadrante** — cabecera, banner de aviso, grupo de profesionales, calendario vacío
 2. **Generar** los cuadrantes (un único botón para AC y AP) — notificación de éxito, calendario poblado con bloques AC / AP / REFUERZO, prefijo `R:` en los refuerzos y `(AC)` en los que cubre un AC; festivos especiales con estrella
-3. **Panel de estadísticas** — por médico, fila «Guardias» | «Refuerzos» | «Total» y fila «Objetivo» | mes actual | «Desviación»; en el resumen, «Horas de guardia», «Horas de refuerzo» y «Horas totales»; insignias Lab/Sáb/Fest
-4. **Diálogos** — confirmación de regeneración, añadir médico al grupo, añadir o sustituir médico (al soltar un médico sobre un día)
+3. **Panel de estadísticas** — por profesional, fila «Guardias» | «Refuerzos» | «Total» y fila «Objetivo» | mes actual | «Desviación»; en el resumen, «Horas de guardia», «Horas de refuerzo» y «Horas totales»; insignias Lab/Sáb/Fest
+4. **Diálogos** — confirmación de regeneración, añadir profesional al grupo, añadir o sustituir profesional (al soltar un profesional sobre un día)
    y, en el desplegable de equipo, nuevo equipo, renombrar (con un nombre repetido), borrar equipo y **Horarios** (con un refuerzo que termine antes de empezar, y guardando una configuración válida)
    - **Cargar lista** con un fichero CSV o JSON válido (confirmación) y con uno inválido (error en español); cambiar de equipo y comprobar que lista y cuadrantes son los suyos
 5. **Menú contextual** (clic derecho en un día) — marcar/desmarcar festivo y su notificación
@@ -147,7 +149,7 @@ Qué se está buscando, más allá de que "se vea bien":
 - Texto cortado, desbordado o que rompe su contenedor. El español es un 15-25 %
   más largo que el inglés: los botones y las etiquetas de una sola línea son lo
   primero que revienta.
-- Tildes y `ñ` mal renderizadas, incluso en mayúsculas (`DESVIACIÓN`, `MÉDICOS`).
+- Tildes y `ñ` mal renderizadas, incluso en mayúsculas (`DESVIACIÓN`, `PROFESIONALES`).
 - Texto que no cuadra con el resto: tuteo donde el resto usa usted, un término
   fuera del glosario, una cadena que cita el nombre de un botón que ya cambió.
 - Cadenas que ningún test cubre. Son las que sobreviven a un refactor sin que

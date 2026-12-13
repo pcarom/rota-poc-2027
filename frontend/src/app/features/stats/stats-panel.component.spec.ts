@@ -74,7 +74,7 @@ describe('StatsPanelComponent', () => {
     expect(text).toContain('4');
   });
 
-  it('muestra el total de horas faltantes sólo cuando algún médico no alcanza el objetivo', () => {
+  it('muestra el total de horas faltantes sólo cuando algún profesional no alcanza el objetivo', () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('stats', mockStats);
     fixture.detectChanges();
@@ -194,7 +194,7 @@ describe('StatsPanelComponent', () => {
     expect(summaryText).toContain('1645');
   });
 
-  it('el resumen desglosa las horas de guardia y de refuerzo de todos los médicos', () => {
+  it('el resumen desglosa las horas de guardia y de refuerzo de todos los profesionales', () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('stats', mockStats);
     fixture.detectChanges();
@@ -297,7 +297,7 @@ describe('StatsPanelComponent', () => {
     expect(warningEl).toBeFalsy();
   });
 
-  it('marca imbalance cuando los deltas vs target divergen entre médicos', () => {
+  it('marca imbalance cuando los deltas vs target divergen entre profesionales', () => {
     const skewedStats: DoctorStats[] = [
       {
         doctor_id: 'doc-001',

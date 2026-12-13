@@ -23,6 +23,7 @@ Se trata de una **Prueba de Concepto (PoC)** — la autenticación, autorizació
 | **Atención Primaria (AP)** | Grupo de médicos separado que cubre cada día la **guardia AP** y los **refuerzos**. Máximo 425 horas/año por médico. |
 | **Rota** | El calendario de guardias del año de un tipo de servicio (AC o AP). Los dos se generan juntos con una sola acción. |
 | **Pool** | El conjunto de médicos disponibles para la asignación de guardias en un año determinado. AC y AP tienen grupos **separados** — un médico pertenece a un solo grupo. |
+| **Profesional** | Término de la interfaz para quien hace guardias: médicos o enfermeros. El código, la API y la base de datos conservan `doctor` por compatibilidad. |
 | **Festivo** | Un día festivo público (nacional, autonómico o local) para la ciudad del hospital en España. |
 | **Cobertura diaria** | Cada día: **1 guardia AC, 1 guardia AP y 1 refuerzo**. Hay **2 refuerzos** en el segundo de dos festivos consecutivos y, según la configuración de horarios del equipo (desde 2027, RN-3), en las categorías de día que la fijen con 2 (por defecto, sólo el festivo especial de sanidad) (RN-7). El refuerzo lo cubre AP, salvo que un AC necesite horas ese mes (RN-12). `doctors_per_day` vale siempre 1. |
 
@@ -66,7 +67,7 @@ Se trata de una **Prueba de Concepto (PoC)** — la autenticación, autorizació
 - RN-9: Las asignaciones de guardia deben tener **máxima variación de grupo** — el algoritmo recorre cada grupo en el orden de la lista recibida (el que muestra la interfaz) y recorre ruedas (una única rueda de guardias y una por tipo de día para los refuerzos) para evitar que el mismo subconjunto de médicos sea asignado siempre junto; si hay un cuadrante del año anterior del mismo tipo con médicos en común, cada rueda arranca donde acabó.
 - RN-10: Si un festivo cae en sábado, se clasifica como **festivo**, no como sábado (hasta 2026 esto también fija las horas: turno de guardia de 23h para AC y AP, y de 12h para el refuerzo, no el de sábado; desde 2027 un sábado festivo toma la configuración de «Festivo», 23h de guardia por defecto, y no la de «Sábado», RN-3). La clasificación de festivo siempre tiene prioridad a efectos de estadísticas y de la regla del segundo festivo consecutivo (RN-7).
 - RN-11: **Guardia AP y refuerzos**: la guardia AP comparte siempre horario con la de AC (RN-3), en los dos regímenes; el refuerzo (de AP o de AC) tiene siempre su propio horario, distinto del de la guardia del día. En los dos regímenes, guardias y refuerzos se reparten por separado para que cada médico AP haga un número parecido de cada uno.
-- RN-12: **Refuerzo de un AC por horas mensuales**: si un médico AC no llega a **135 h en un mes**, cubre refuerzos (con el horario de refuerzo del día, RN-3) el **día anterior a alguna de sus guardias de ese mes**, tantos como necesite para llegar a 135 h y mientras haya hueco: el día anterior debe estar en el mismo mes, no ser su día de descanso y tener aún un refuerzo libre. Cada refuerzo AC sustituye a un refuerzo AP de ese día. Si no hay hueco suficiente, el cuadrante se genera con el aviso «No hay hueco para más refuerzos y algunos médicos AC quedan por debajo de 135h en el mes: …».
+- RN-12: **Refuerzo de un AC por horas mensuales**: si un profesional AC no llega a **135 h en un mes**, cubre refuerzos (con el horario de refuerzo del día, RN-3) el **día anterior a alguna de sus guardias de ese mes**, tantos como necesite para llegar a 135 h y mientras haya hueco: el día anterior debe estar en el mismo mes, no ser su día de descanso y tener aún un refuerzo libre. Cada refuerzo AC sustituye a un refuerzo AP de ese día. Si no hay hueco suficiente, el cuadrante se genera con el aviso «No hay hueco para más refuerzos y algunos profesionales AC quedan por debajo de 135h en el mes: …».
 - RN-13: **Festivos especiales de sanidad**: el 24, 25 y 31 de diciembre y el 1 y 6 de enero se añaden siempre al obtener los festivos del año, se marcan como especiales (`special: true`) y no se pueden desmarcar. Cuentan como festivo a todos los efectos (hasta 2026: la guardia, AC y AP, 23 h desde las 09:00, y el refuerzo 12 h; desde 2027: categoría propia «Festivo especial» de la configuración del equipo, por defecto la guardia, AC y AP, 23 h desde las 09:00 y el refuerzo 12 h) y llevan 2 refuerzos (hasta 2026 siempre; desde 2027 los configurados, 2 por defecto).
 - RN-14: **Método de asignación**: los cuadrantes se generan siempre con la **«Rueda única»** (`single-wheel`): todas las guardias recorren una sola rueda en el orden del grupo, sea laborable, sábado, domingo, festivo o festivo especial; los refuerzos se reparten con una rueda por tipo de día. A quien le toca y no ha descansado se le salta y conserva el turno. No hay selector: los antiguos métodos «Ruedas» (`wheels`) y «Equilibrado» (`balanced`) están retirados. La API ignora un `strategy` enviado, y los cuadrantes ya generados con ellos se conservan y se muestran como «Ruedas (retirado)» y «Equilibrado (retirado)».
 - RN-15: **Configuración de horarios por equipo** (desde 2027): cada equipo guarda para cada categoría de día (lunes a jueves, viernes, sábado, domingo, festivo y festivo especial) el horario de la guardia, el del refuerzo y el número de refuerzos (1 o 2). Se edita con el botón «Horarios» del selector de equipo y se aplica al generar los cuadrantes de 2027 en adelante; los cuadrantes ya generados no cambian hasta que se regeneran. Un equipo nuevo parte de los valores por defecto de RN-3. Antes de 2027 la configuración se ignora. La regla del segundo festivo consecutivo (RN-7) y los límites de horas (RN-1, RN-2) no son configurables.
@@ -111,7 +112,7 @@ Se trata de una **Prueba de Concepto (PoC)** — la autenticación, autorizació
 
 ---
 
-### 3.3 — Sustitución de Médico
+### 3.3 — Sustitución de Profesional
 
 **Descripción:** Un médico específico en una rota existente puede ser reemplazado por otro médico para una asignación concreta.
 
@@ -175,7 +176,7 @@ Se trata de una **Prueba de Concepto (PoC)** — la autenticación, autorizació
 
 ---
 
-### 3.7 — Interfaz de Usuario: Panel de Grupo de Médicos
+### 3.7 — Interfaz de Usuario: Panel de Grupo de Profesionales
 
 **Descripción:** El panel izquierdo muestra el grupo de médicos disponibles para asignación.
 
@@ -185,9 +186,9 @@ Se trata de una **Prueba de Concepto (PoC)** — la autenticación, autorizació
 |----|---------|
 | CA-3.7.1 | **Dada** la carga de la interfaz, **entonces** el panel izquierdo muestra las tarjetas de médicos del equipo seleccionado. Un equipo sin médicos (también el «Equipo principal» recién migrado) empieza con la lista inicial del archivo de configuración estático, que se guarda como lista del equipo. |
 | CA-3.7.2 | **Dada** una tarjeta de médico, **entonces** muestra el nombre y el departamento del médico. |
-| CA-3.7.3 | **Dado** que el usuario hace clic en "Añadir médico", **entonces** puede añadir un nuevo médico al grupo (nombre, departamento), que se guarda en la lista del equipo. |
+| CA-3.7.3 | **Dado** que el usuario hace clic en "Añadir profesional", **entonces** puede añadir un nuevo profesional al grupo (nombre, departamento), que se guarda en la lista del equipo. |
 | CA-3.7.4 | **Dadas** las tarjetas de médico, **entonces** se pueden arrastrar y soltar en las celdas del calendario con guardia; al soltar se abre un diálogo con tres acciones, iguales para AC y AP: **sustituir al médico de la guardia** de su grupo (AC o AP), **sustituir a cualquiera de los refuerzos** del día (también los de otro grupo: el refuerzo pasa a su cuadrante) y **añadir al refuerzo**. Si el médico ya tiene guardia o refuerzo ese día se muestra un aviso y no se abre el diálogo. |
-| CA-3.7.5 | **Dado** el fondo del panel izquierdo, **entonces** los botones de "Añadir médico", "Cargar lista" y "Generar cuadrante" / "Regenerar cuadrante" son visibles. |
+| CA-3.7.5 | **Dado** el fondo del panel izquierdo, **entonces** los botones de "Añadir profesional", "Cargar lista" y "Generar cuadrante" / "Regenerar cuadrante" son visibles. |
 
 ---
 

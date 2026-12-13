@@ -25,7 +25,7 @@ describe('parseDoctorFile', () => {
     it('rechaza un JSON mal formado o que no es una lista', () => {
       expect(() => parseDoctorFile('medicos.json', '[{')).toThrow('El fichero no es un JSON válido.');
       expect(() => parseDoctorFile('medicos.json', '{"a":1}')).toThrow(
-        'El fichero JSON debe contener una lista de médicos.',
+        'El fichero JSON debe contener una lista de profesionales.',
       );
     });
   });
@@ -59,24 +59,24 @@ describe('parseDoctorFile', () => {
   });
 
   describe('validación', () => {
-    it('indica la línea del médico con el grupo incorrecto', () => {
+    it('indica la línea del profesional con el grupo incorrecto', () => {
       expect(() => parseDoctorFile('m.csv', 'Nombre;Grupo\nDr. A;AC\nDr. B;XX')).toThrow(
         'Línea 3: el grupo debe ser AC o AP (se ha leído «XX»).',
       );
     });
 
-    it('indica el médico sin nombre o con un identificador repetido', () => {
+    it('indica el profesional sin nombre o con un identificador repetido', () => {
       expect(() => parseDoctorFile('m.json', JSON.stringify([{ rota_type: 'AC' }]))).toThrow(
-        'Médico 1: falta el nombre.',
+        'Profesional 1: falta el nombre.',
       );
       expect(() =>
         parseDoctorFile('m.csv', 'id;nombre;grupo\ndoc-1;Dr. A;AC\ndoc-1;Dr. B;AP'),
       ).toThrow('Línea 3: el identificador «doc-1» está repetido.');
     });
 
-    it('rechaza un fichero sin médicos', () => {
-      expect(() => parseDoctorFile('m.csv', 'Nombre;Grupo\n\n')).toThrow('El fichero no contiene ningún médico.');
-      expect(() => parseDoctorFile('m.json', '[]')).toThrow('El fichero no contiene ningún médico.');
+    it('rechaza un fichero sin profesionales', () => {
+      expect(() => parseDoctorFile('m.csv', 'Nombre;Grupo\n\n')).toThrow('El fichero no contiene ningún profesional.');
+      expect(() => parseDoctorFile('m.json', '[]')).toThrow('El fichero no contiene ningún profesional.');
     });
   });
 });

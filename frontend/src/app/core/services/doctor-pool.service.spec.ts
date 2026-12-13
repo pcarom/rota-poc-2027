@@ -40,20 +40,20 @@ describe('DoctorPoolService', () => {
     saveReq.flush(team(mockDoctors));
   }
 
-  it('carga los médicos del equipo sin pedir la lista inicial', () => {
+  it('carga los profesionales del equipo sin pedir la lista inicial', () => {
     service.loadTeam(team(mockDoctors));
 
     expect(service.doctors().map((d) => d.id)).toEqual(['doc-001', 'doc-002', 'doc-011']);
   });
 
-  it('un equipo sin médicos empieza con assets/doctors.json y la guarda', () => {
+  it('un equipo sin profesionales empieza con assets/doctors.json y la guarda', () => {
     loadSeededTeam();
 
     expect(service.doctors().length).toBe(3);
     expect(service.doctors()[0].name).toBe('Dr. Garcia');
   });
 
-  it('al cambiar de equipo sustituye los médicos y olvida el orden de generación', () => {
+  it('al cambiar de equipo sustituye los profesionales y olvida el orden de generación', () => {
     service.loadTeam(team(mockDoctors));
     service.applyOrder('AC', ['doc-002', 'doc-001']);
 
@@ -79,7 +79,7 @@ describe('DoctorPoolService', () => {
     expect(service.doctors().map((d) => d.id)).toEqual(['doc-002', 'doc-001', 'doc-011']);
   });
 
-  it('aplica el orden guardado si los médicos se cargan después', () => {
+  it('aplica el orden guardado si los profesionales se cargan después', () => {
     service.loadTeam(team([]));
     service.applyOrder('AC', ['doc-002', 'doc-001']);
     httpTesting.expectOne('assets/doctors.json').flush(mockDoctors);
@@ -88,7 +88,7 @@ describe('DoctorPoolService', () => {
     expect(service.getDoctorsByType('AC').map((d) => d.id)).toEqual(['doc-002', 'doc-001']);
   });
 
-  it('deja al final los médicos que no figuran en el orden', () => {
+  it('deja al final los profesionales que no figuran en el orden', () => {
     service.loadTeam(team(mockDoctors));
 
     service.applyOrder('AC', ['doc-002']);
@@ -118,7 +118,7 @@ describe('DoctorPoolService', () => {
     expect(service.getDoctorsByType('AC').map((d) => d.id)).toEqual(['doc-001', 'doc-002']);
   });
 
-  it('añade un médico guardando la lista del equipo en su orden original', () => {
+  it('añade un profesional guardando la lista del equipo en su orden original', () => {
     service.loadTeam(team(mockDoctors));
     service.applyOrder('AC', ['doc-002', 'doc-001']);
     const newDoctor: Doctor = { id: 'doc-004', name: 'Dr. Fernandez', department: 'Neurologia', rota_type: 'AC' };

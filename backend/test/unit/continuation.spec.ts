@@ -66,7 +66,7 @@ describe('buildWheelContinuation', () => {
     expect(result.refuerzo).toEqual({});
   });
 
-  it('si el último médico se fue, apunta al siguiente superviviente', () => {
+  it('si el último profesional se fue, apunta al siguiente superviviente', () => {
     const previous = previousRota(order, [guardia('2025-12-31', 'C')]);
     const current = doctors('A', 'B', 'D', 'E');
     expect(build('AC', previous, previousDays, current).guardia).toBe(2);
@@ -78,25 +78,25 @@ describe('buildWheelContinuation', () => {
     expect(build('AC', previous, previousDays, current).guardia).toBe(0);
   });
 
-  it('si el último médico sigue, apunta al siguiente en el orden actual, distinto del anterior', () => {
+  it('si el último profesional sigue, apunta al siguiente en el orden actual, distinto del anterior', () => {
     const previous = previousRota(order, [guardia('2025-12-31', 'C')]);
     const current = doctors('E', 'D', 'C', 'B', 'A');
     expect(build('AC', previous, previousDays, current).guardia).toBe(3);
   });
 
-  it('si el último médico se fue, apunta al siguiente superviviente del orden anterior, en su posición actual', () => {
+  it('si el último profesional se fue, apunta al siguiente superviviente del orden anterior, en su posición actual', () => {
     const previous = previousRota(order, [guardia('2025-12-31', 'B')]);
     const current = doctors('E', 'D', 'A');
     expect(build('AC', previous, previousDays, current).guardia).toBe(1);
   });
 
-  it('si el último médico se fue y le seguían otros que también se fueron, salta hasta un superviviente', () => {
+  it('si el último profesional se fue y le seguían otros que también se fueron, salta hasta un superviviente', () => {
     const previous = previousRota(order, [guardia('2025-12-31', 'C')]);
     const current = doctors('B', 'A');
     expect(build('AC', previous, previousDays, current).guardia).toBe(1);
   });
 
-  it('sin médicos en común con el orden anterior no hay nada que continuar', () => {
+  it('sin profesionales en común con el orden anterior no hay nada que continuar', () => {
     const previous = previousRota(order, [guardia('2025-12-31', 'C')]);
     expect(buildWheelContinuation('AC', previous, previousDays, doctors('X', 'Y'))).toBeUndefined();
   });
@@ -106,13 +106,13 @@ describe('buildWheelContinuation', () => {
     expect(build('AC', previous, previousDays, order).guardia).toBe(0);
   });
 
-  it('si el último médico no estaba en el grupo del año anterior pero sí en el actual, apunta al siguiente', () => {
+  it('si el último profesional no estaba en el grupo del año anterior pero sí en el actual, apunta al siguiente', () => {
     const previous = previousRota(doctors('A', 'B', 'C'), [guardia('2025-12-31', 'N1')]);
     const current = [...doctors('A', 'B', 'C'), doctor('N1'), doctor('N2')];
     expect(build('AC', previous, previousDays, current).guardia).toBe(4);
   });
 
-  it('si el último médico no está en ningún grupo, la rueda queda sin puntero', () => {
+  it('si el último profesional no está en ningún grupo, la rueda queda sin puntero', () => {
     const previous = previousRota(order, [guardia('2025-12-31', 'Z')]);
     const result = build('AC', previous, previousDays, order);
     expect(result.guardia).toBeUndefined();
@@ -138,7 +138,7 @@ describe('buildWheelContinuation', () => {
     });
   });
 
-  it('restingOnFirstDay son los médicos con filas el 31-12 (guardia o refuerzo)', () => {
+  it('restingOnFirstDay son los profesionales con filas el 31-12 (guardia o refuerzo)', () => {
     const previous = previousRota(order, [
       guardia('2025-12-30', 'A'),
       guardia('2025-12-31', 'B'),

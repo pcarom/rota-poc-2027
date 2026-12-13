@@ -110,7 +110,7 @@ function assignRota(
   previousDays: DayInfo[] = [],
 ): AssignedRota {
   if (pool.length < 1) {
-    throw new InfeasiblePoolError(`El grupo debe tener al menos 1 médico (tiene ${pool.length}).`);
+    throw new InfeasiblePoolError(`El grupo debe tener al menos 1 profesional (tiene ${pool.length}).`);
   }
 
   const refuerzosByDay = dayClassifications.map((day, index) =>
@@ -128,7 +128,7 @@ function assignRota(
   const minPool = peakDoctorsPerDay * 2;
   if (pool.length < minPool) {
     throw new InfeasiblePoolError(
-      `El grupo de ${pool.length} médicos es demasiado pequeño para ${rotaType}. Se necesitan al menos ${minPool} médicos (${peakDoctorsPerDay} por día × 2 por la rotación del día de descanso).`,
+      `El grupo de ${pool.length} profesionales es demasiado pequeño para ${rotaType}. Se necesitan al menos ${minPool} profesionales (${peakDoctorsPerDay} por día × 2 por la rotación del día de descanso).`,
     );
   }
 
@@ -268,7 +268,7 @@ function planAcRefuerzos(
   const warnings =
     shortfalls.length > 0
       ? [
-          `No hay hueco para más refuerzos y algunos médicos AC quedan por debajo de ${AC_MIN_HOURS_MONTH}h en el mes: ${shortfalls.join('; ')}.`,
+          `No hay hueco para más refuerzos y algunos profesionales AC quedan por debajo de ${AC_MIN_HOURS_MONTH}h en el mes: ${shortfalls.join('; ')}.`,
         ]
       : [];
 
@@ -300,12 +300,12 @@ function finalizeRota(rota: AssignedRota, extraWarnings: string[] = []): RotaSch
       const missingHours = shortfalls.reduce((sum, value) => sum + value, 0);
       const cause =
         totalCapacityHours < totalTargetHours
-          ? `El grupo de ${pool.length} médicos es demasiado grande para ${rotaType}: el objetivo de ${totalTargetHours}h supera la capacidad anual de cobertura de ${totalCapacityHours}h. `
+          ? `El grupo de ${pool.length} profesionales es demasiado grande para ${rotaType}: el objetivo de ${totalTargetHours}h supera la capacidad anual de cobertura de ${totalCapacityHours}h. `
           : '';
       const below =
         shortfalls.length === 1
-          ? '1 médico queda'
-          : `${shortfalls.length} médicos quedan`;
+          ? '1 profesional queda'
+          : `${shortfalls.length} profesionales quedan`;
       warnings.push(
         `${cause}${below} por debajo del mínimo de ${AC_MIN_HOURS_YEAR}h; faltan ${missingHours}h en total.`,
       );
@@ -319,12 +319,12 @@ function finalizeRota(rota: AssignedRota, extraWarnings: string[] = []): RotaSch
       const minDoctors = Math.ceil(totalCapacityHours / AP_MAX_HOURS_YEAR);
       const cause =
         totalCapacityHours > totalTargetHours
-          ? `El grupo de ${pool.length} médicos es demasiado pequeño para ${rotaType}: la cobertura anual de ${totalCapacityHours}h supera el máximo de ${AP_MAX_HOURS_YEAR}h por médico (se necesitan al menos ${minDoctors} médicos). `
+          ? `El grupo de ${pool.length} profesionales es demasiado pequeño para ${rotaType}: la cobertura anual de ${totalCapacityHours}h supera el máximo de ${AP_MAX_HOURS_YEAR}h por profesional (se necesitan al menos ${minDoctors} profesionales). `
           : '';
       const above =
         excesses.length === 1
-          ? '1 médico queda'
-          : `${excesses.length} médicos quedan`;
+          ? '1 profesional queda'
+          : `${excesses.length} profesionales quedan`;
       warnings.push(
         `${cause}${above} por encima del máximo de ${AP_MAX_HOURS_YEAR}h; sobran ${excessHours}h en total.`,
       );

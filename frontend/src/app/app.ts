@@ -56,9 +56,9 @@ export class App implements OnInit {
     const count = (rotaType: RotaType) => upload.doctors.filter((d) => d.rota_type === rotaType).length;
     const current = this.doctorPoolService.doctors().length;
     const kept = this.hasData()
-      ? ' Los cuadrantes ya generados conservan sus médicos hasta que los regenere.'
+      ? ' Los cuadrantes ya generados conservan sus profesionales hasta que los regenere.'
       : '';
-    return `Se sustituirá la lista del equipo «${this.teamName()}» (${current} ${current === 1 ? 'médico' : 'médicos'}) por la de «${upload.fileName}»: ${upload.doctors.length} ${upload.doctors.length === 1 ? 'médico' : 'médicos'}, ${count('AC')} AC y ${count('AP')} AP.${kept} ¿Desea continuar?`;
+    return `Se sustituirá la lista del equipo «${this.teamName()}» (${current} ${current === 1 ? 'profesional' : 'profesionales'}) por la de «${upload.fileName}»: ${upload.doctors.length} ${upload.doctors.length === 1 ? 'profesional' : 'profesionales'}, ${count('AC')} AC y ${count('AP')} AP.${kept} ¿Desea continuar?`;
   });
 
   protected readonly city = signal('');
@@ -241,14 +241,14 @@ export class App implements OnInit {
       next: (team) => {
         const regenerate = this.hasData() ? ' Regenere los cuadrantes para usarla.' : '';
         this.notificationService.show(
-          `Lista de médicos del equipo «${team.name}» sustituida: ${team.doctors.length} ${team.doctors.length === 1 ? 'médico' : 'médicos'}.${regenerate}`,
+          `Lista de profesionales del equipo «${team.name}» sustituida: ${team.doctors.length} ${team.doctors.length === 1 ? 'profesional' : 'profesionales'}.${regenerate}`,
           this.hasData() ? 'warning' : 'success'
         );
       },
       error: (err) => {
         console.error('Failed to replace doctors', err);
         this.notificationService.show(
-          this.extractErrorMessage(err, 'No se ha podido sustituir la lista de médicos'),
+          this.extractErrorMessage(err, 'No se ha podido sustituir la lista de profesionales'),
           'error'
         );
       },
@@ -412,7 +412,7 @@ export class App implements OnInit {
       error: (err) => {
         console.error('Failed to add doctor to team', err);
         this.notificationService.show(
-          this.extractErrorMessage(err, 'No se ha podido añadir el médico al equipo'),
+          this.extractErrorMessage(err, 'No se ha podido añadir el profesional al equipo'),
           'error'
         );
       },
@@ -423,14 +423,14 @@ export class App implements OnInit {
     const assignedDoctors = this.sectionDoctors(this.activePoolTab(), event);
     if (assignedDoctors.length === 0) {
       this.notificationService.show(
-        'No hay ninguna sustitución disponible para ese médico en este día.',
+        'No hay ninguna sustitución disponible para ese profesional en este día.',
         'warning'
       );
       return;
     }
     if (assignedDoctors.some((doctor) => doctor.doctor_id === event.newDoctor.id)) {
       this.notificationService.show(
-        'Ese médico ya tiene una guardia o un refuerzo este día.',
+        'Ese profesional ya tiene una guardia o un refuerzo este día.',
         'warning'
       );
       return;
@@ -475,7 +475,7 @@ export class App implements OnInit {
           console.error('Failed to add doctor', err);
           this.loading.set(false);
           this.notificationService.show(
-            this.extractErrorMessage(err, 'No se ha podido añadir al médico'),
+            this.extractErrorMessage(err, 'No se ha podido añadir al profesional'),
             'error'
           );
         },
@@ -519,7 +519,7 @@ export class App implements OnInit {
         console.error('Failed to replace doctor', err);
         this.loading.set(false);
         this.notificationService.show(
-          this.extractErrorMessage(err, 'No se ha podido sustituir al médico'),
+          this.extractErrorMessage(err, 'No se ha podido sustituir al profesional'),
           'error'
         );
       },

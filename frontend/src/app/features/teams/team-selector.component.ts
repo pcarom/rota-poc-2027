@@ -173,11 +173,11 @@ export class TeamSelectorComponent {
   protected readonly canDelete = computed(() => this.teamsService.teams().length > 1);
   protected readonly deleteMessage = computed(
     () =>
-      `Se borrará el equipo «${this.selected()?.name ?? ''}» con su lista de médicos y todos sus cuadrantes, de todos los años. Esta acción no se puede deshacer. ¿Desea continuar?`,
+      `Se borrará el equipo «${this.selected()?.name ?? ''}» con su lista de profesionales y todos sus cuadrantes, de todos los años. Esta acción no se puede deshacer. ¿Desea continuar?`,
   );
 
   protected readonly newTeamHint =
-    'El equipo empezará con la lista inicial de médicos. Para sustituirla, use «Cargar lista» con un fichero JSON o CSV.';
+    'El equipo empezará con la lista inicial de profesionales. Para sustituirla, use «Cargar lista» con un fichero JSON o CSV.';
 
   onSelect(event: Event): void {
     this.teamSelected.emit(Number((event.target as HTMLSelectElement).value));

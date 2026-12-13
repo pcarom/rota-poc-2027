@@ -95,7 +95,7 @@ describe('calculateStats', () => {
     expect(stats.totalHours).toBe(36);
   });
 
-  it('guardiaHours + refuerzoHours siempre coincide con totalHours, para cada médico del pool', () => {
+  it('guardiaHours + refuerzoHours siempre coincide con totalHours, para cada profesional del pool', () => {
     const schedule: DayAssignment[] = [
       {
         date: fromIsoDate('2026-03-02'),
