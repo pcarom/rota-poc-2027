@@ -41,8 +41,9 @@ export class RotaAssignmentEntity {
   @Column({ name: 'doctor_id', type: 'varchar', length: 50 })
   doctorId!: string;
 
-  // 'guardia' o 'refuerzo'. Un AC con refuerzo lo tiene en su propio cuadrante, con su
-  // propio horario de refuerzo.
+  // 'guardia', 'refuerzo' o 'guardia_ac'. Un AC con refuerzo lo tiene en su propio
+  // cuadrante, con su propio horario de refuerzo. La guardia AC que cubre un AP
+  // ('guardia_ac') va en el cuadrante AP, con el horario de la guardia.
   @Column({ type: 'varchar', length: 20, default: 'guardia' })
   role!: string;
 

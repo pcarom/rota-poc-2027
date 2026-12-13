@@ -1,7 +1,10 @@
 import { RotaType } from './doctor.model';
 
-/** Guardia: plaza principal del grupo. Refuerzo: plaza adicional con su propio horario de refuerzo, que nunca coincide con el de la guardia del día. */
-export type ShiftRole = 'guardia' | 'refuerzo';
+/**
+ * Guardia: plaza principal del grupo. Refuerzo: plaza adicional con su propio horario de refuerzo, que nunca coincide con el de la guardia del día.
+ * Guardia AC (sólo en el cuadrante AP): un profesional AP cubre la guardia AC del día porque al AC que le tocaba está de vacaciones.
+ */
+export type ShiftRole = 'guardia' | 'refuerzo' | 'guardia_ac';
 
 export interface DoctorRef {
   doctor_id: string;
@@ -9,6 +12,9 @@ export interface DoctorRef {
   /** Ausente en respuestas antiguas: se trata como guardia */
   role?: ShiftRole;
 }
+
+/** Guardia propia del grupo del cuadrante: ni refuerzo ni la guardia AC que cubre un AP (sin papel cuenta como guardia) */
+export const isOwnGuardia = (ref: DoctorRef): boolean => ref.role !== 'refuerzo' && ref.role !== 'guardia_ac';
 
 /**
  * Método con el que se generó un cuadrante guardado. Todos los nuevos usan 'single-wheel';

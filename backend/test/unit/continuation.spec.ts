@@ -28,6 +28,11 @@ const refuerzo = (date: string, doctorId: string): PreviousAssignment => ({
   doctorId,
   role: 'refuerzo',
 });
+const guardiaAc = (date: string, doctorId: string): PreviousAssignment => ({
+  date,
+  doctorId,
+  role: 'guardia_ac',
+});
 const previousRota = (order: DoctorInput[], assignments: PreviousAssignment[]): PreviousYearRota => ({
   poolOrder: order,
   assignments,
@@ -146,5 +151,45 @@ describe('buildWheelContinuation', () => {
     ]);
     const result = build('AP', previous, previousDays, order);
     expect([...result.restingOnFirstDay].sort()).toEqual(['B', 'D']);
+  });
+
+  describe('guardias AC cubiertas por AP', () => {
+    it('AP: la cobertura cuenta como uso de la rueda de guardias, después de la guardia AP del día', () => {
+      const previous = previousRota(order, [
+        guardia('2025-12-31', 'B'),
+        guardiaAc('2025-12-31', 'C'),
+        refuerzo('2025-12-31', 'D'),
+      ]);
+      const result = build('AP', previous, previousDays, order);
+      expect(result.guardia).toBe(3);
+      // No es un refuerzo: la rueda de festivos (31-12, festivo especial) sólo ve a D.
+      expect(result.refuerzo).toEqual({ holiday: 4 });
+      expect([...result.restingOnFirstDay].sort()).toEqual(['B', 'C', 'D']);
+    });
+
+    it('AC: la rueda avanza además un puesto por cada día del final del año sin guardia AC (huecos)', () => {
+      const previous = previousRota(order, [
+        guardia('2025-12-28', 'A'),
+        guardia('2025-12-29', 'B'),
+        // 30 y 31: huecos cubiertos por AP; el 30 un AC hizo un refuerzo.
+        refuerzo('2025-12-30', 'D'),
+      ]);
+      expect(build('AC', previous, previousDays, order).guardia).toBe(4);
+    });
+
+    it('AC: los huecos se suman en el grupo actual, dando la vuelta', () => {
+      const previous = previousRota(order, [guardia('2025-12-29', 'D')]);
+      expect(build('AC', previous, previousDays, doctors('A', 'B', 'C', 'D')).guardia).toBe(2);
+    });
+
+    it('AC: un cuadrante sin huecos (anterior al cambio) da el mismo puntero que siempre', () => {
+      const previous = previousRota(order, [guardia('2025-12-30', 'B'), guardia('2025-12-31', 'C')]);
+      expect(build('AC', previous, previousDays, order).guardia).toBe(3);
+    });
+
+    it('AP: sin huecos en la rueda de guardias AP, un final de año sin guardia AP no adelanta el puntero', () => {
+      const previous = previousRota(order, [guardia('2025-12-29', 'A')]);
+      expect(build('AP', previous, previousDays, order).guardia).toBe(1);
+    });
   });
 });

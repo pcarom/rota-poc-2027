@@ -591,6 +591,54 @@ describe('Exportación del cuadrante a Excel', () => {
     });
   });
 
+  describe('guardia AC cubierta por AP', () => {
+    it('va en la columna AC como «{nombre} (AP)», no en la AP; «Días AP» y «Horarios» la marcan como Guardia AC con horas de guardia', async () => {
+      const [team] = (await app.inject({ method: 'GET', url: '/api/v1/teams' })).json();
+      const [acAway] = AC_POOL_4;
+      const doctors = [
+        ...AC_POOL_4.map((doctor) => ({
+          ...doctor,
+          rota_type: 'AC',
+          vacations: doctor.id === acAway.id ? [{ start: '2026-08-03', end: '2026-08-09' }] : [],
+        })),
+        ...AP_POOL_17.map((doctor) => ({ ...doctor, rota_type: 'AP', vacations: [] })),
+      ];
+      expect((await app.inject({ method: 'PUT', url: `/api/v1/teams/${team.id}/doctors`, payload: { doctors } })).statusCode).toBe(200);
+      const [, ap] = await generar();
+      type Ref = { doctor_id: string; doctor_name: string; role: string; shift_start: string; shift_end: string; duration_hours: number };
+      const dia = ap.schedule.find((day: { doctors: Ref[] }) => day.doctors.some((doctor) => doctor.role === 'guardia_ac'));
+      const cobertura: Ref = dia.doctors.find((doctor: Ref) => doctor.role === 'guardia_ac');
+      const guardiaAp: Ref = dia.doctors.find((doctor: Ref) => doctor.role === 'guardia');
+
+      const workbook = await cargarLibro((await exportar()).rawPayload);
+      const fila = filaDeFecha(workbook.getWorksheet('Cuadrante')!, dia.date);
+      expect(fila.getCell(4).value).toBe(`${cobertura.doctor_name} (AP)`);
+      expect(fila.getCell(5).value).toBe(`${cobertura.shift_start}–${cobertura.shift_end}`);
+      expect(fila.getCell(6).value).toBe(cobertura.duration_hours);
+      expect(fila.getCell(7).value).toBe(guardiaAp.doctor_name);
+
+      const dias = filasObjeto(workbook.getWorksheet('Días AP')!).filter(
+        (filaDia) => filaDia['Profesional'] === cobertura.doctor_name && filaDia['Papel'] === 'Guardia AC',
+      );
+      expect(dias).toContainEqual(
+        expect.objectContaining({ 'Horas guardia': cobertura.duration_hours, 'Horas refuerzo': 0, Horas: cobertura.duration_hours }),
+      );
+      const statsCobertura = ap.stats.doctors.find((doctor: { doctor_id: string }) => doctor.doctor_id === cobertura.doctor_id);
+      const diasCobertura = filasObjeto(workbook.getWorksheet('Días AP')!).filter(
+        (filaDia) => filaDia['Profesional'] === cobertura.doctor_name,
+      );
+      expect(diasCobertura.reduce((suma, filaDia) => suma + Number(filaDia['Horas guardia']), 0)).toBe(statsCobertura.guardia_hours);
+
+      const horarios = filasObjeto(workbook.getWorksheet('Horarios')!);
+      const papeles = horarios.map((filaHorario) => filaHorario['Papel']).filter(Boolean);
+      expect(papeles.lastIndexOf('Guardia')).toBeLessThan(papeles.indexOf('Guardia AC'));
+      expect(papeles.lastIndexOf('Guardia AC')).toBeLessThan(papeles.indexOf('Refuerzo'));
+      const guardiasAc = horarios.filter((filaHorario) => filaHorario['Papel'] === 'Guardia AC');
+      expect(guardiasAc.reduce((suma, filaHorario) => suma + Number(filaHorario['Turnos AC']), 0)).toBe(0);
+      expect(guardiasAc.reduce((suma, filaHorario) => suma + Number(filaHorario['Turnos AP']), 0)).toBeGreaterThan(0);
+    });
+  });
+
   describe('semanas de 2027 (empieza en viernes)', () => {
     it('la semana 1 va del 01/01 al 03/01 y la 2 del 04/01 al 10/01', async () => {
       const generacion = await app.inject({

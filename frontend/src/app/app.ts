@@ -18,7 +18,7 @@ import { TeamsService } from './core/services/teams.service';
 import { extractErrorMessage } from './core/http-error';
 import { Doctor, RotaType, VacationRange } from './core/models/doctor.model';
 import { daysBetween, mergeUploadedVacations, vacationDaysInYear } from './core/utils/vacations';
-import { DayAssignment, GeneratedStrategy, DoctorStats, DoctorRef, MergedDayAssignment, ReplaceRequest, RotaResponse } from './core/models/rota.model';
+import { DayAssignment, GeneratedStrategy, DoctorStats, DoctorRef, MergedDayAssignment, ReplaceRequest, RotaResponse, isOwnGuardia } from './core/models/rota.model';
 import { ReplacementEvent } from './features/calendar/day-cell.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CdkDropListGroup } from '@angular/cdk/drag-drop';
@@ -173,7 +173,8 @@ export class App implements OnInit {
   protected readonly pendingGuardia = computed<DoctorRef | null>(() => {
     const pending = this.pendingReplacement();
     if (!pending) return null;
-    return this.sectionDoctors(this.activePoolTab(), pending).find((doctor) => doctor.role !== 'refuerzo') ?? null;
+    // La cobertura de una guardia AC (`guardia_ac`) no se ofrece aquí: el diálogo sólo admite una guardia por grupo
+    return this.sectionDoctors(this.activePoolTab(), pending).find(isOwnGuardia) ?? null;
   });
   /** Refuerzos del día de los dos grupos: el bloque de refuerzo es común */
   protected readonly pendingRefuerzos = computed<DayRefuerzo[]>(() => {
@@ -717,7 +718,7 @@ export class App implements OnInit {
 
   private vacationConflictSentence(conflicts: number): string {
     const turnos = conflicts === 1 ? '1 turno ya asignado coincide' : `${conflicts} turnos ya asignados coinciden`;
-    return `${turnos} con las vacaciones; para cubrirlos, arrastre a otro profesional sobre cada día.`;
+    return `${turnos} con las vacaciones; para cubrirlos, regenere los cuadrantes o arrastre a otro profesional sobre cada día.`;
   }
 
   private assignedDatesOf(doctorId: string): Map<string, string> {
@@ -725,7 +726,7 @@ export class App implements OnInit {
     const add = (days: DayAssignment[], guardia: string, refuerzo: string) => {
       for (const day of days) {
         for (const ref of day.doctors.filter((r) => r.doctor_id === doctorId)) {
-          const label = ref.role === 'refuerzo' ? refuerzo : guardia;
+          const label = ref.role === 'refuerzo' ? refuerzo : ref.role === 'guardia_ac' ? 'guardia AC' : guardia;
           dates.set(day.date, dates.has(day.date) ? `${dates.get(day.date)}, ${label}` : label);
         }
       }

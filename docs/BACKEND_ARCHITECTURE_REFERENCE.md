@@ -15,14 +15,14 @@ Este documento resume el backend NestJS actual ahora que la implementación en P
 2. El servicio relevante carga festivos/config y ejecuta la lógica de planificación cuando es necesario.
 3. TypeORM persiste `rotas`, `rota_doctors`, `rota_assignments` y `holidays` en caché.
 4. `RotaResponseMapper` reconstruye la forma de respuesta de la API, incluyendo estadísticas y vistas de rota filtradas.
-5. `RotaExportService` (`src/rota/rota-export.service.ts`) recibe las `RotaResponse` que devuelve `RotaService.getByYear` y genera con `exceljs` el libro de Excel (`buildWorkbook`); no accede a la base de datos ni recalcula estadísticas. El controlador devuelve el resultado como `StreamableFile`.
+5. `RotaExportService` (`src/rota/rota-export.service.ts`) recibe las `RotaResponse` que devuelve `RotaService.getByYear` y genera con `exceljs` el libro de Excel (`buildWorkbook`; la guardia AC cubierta por un AP sale en la columna AC como «{nombre} (AP)» y como «Guardia AC» en «Días AP» y «Horarios»); no accede a la base de datos ni recalcula estadísticas. El controlador devuelve el resultado como `StreamableFile`.
 
 ## Módulos
 
 - `src/config/` expone la configuración de la aplicación como `CITY`.
 - `src/database/` gestiona la configuración de TypeORM y las migraciones.
 - `src/holidays/` obtiene los festivos españoles, los filtra por ciudad/región y los almacena en caché.
-- `src/scheduling/` contiene el algoritmo de rota y el cálculo de estadísticas. `src/scheduling/single-wheel.ts` implementa el único método de asignación, la rueda única (`assignSingleWheel`; `wheels` y `balanced` están retiradas y ya no hay selector de método). `src/scheduling/vacations.ts` define las vacaciones (`VacationRange`, `VacationDays`, `normaliseVacations`, `vacationDaysForYear`, `isOnVacation`), que las ruedas y `planAcRefuerzos` tratan como restricción dura. `src/scheduling/shift-config.ts` define la configuración de horarios por equipo (`ShiftConfig`, `DEFAULT_SHIFT_CONFIG`, `dayCategory`, `shiftFromRange`) de la que `shifts.ts` toma las horas desde 2027.
+- `src/scheduling/` contiene el algoritmo de rota y el cálculo de estadísticas. `src/scheduling/single-wheel.ts` implementa el único método de asignación, la rueda única (`assignSingleWheel`, con la opción `vacationGuardiaGap` del grupo AC: el AC de vacaciones en el puntero deja un hueco que cubre un AP con el papel `guardia_ac` en el cuadrante AP; `ShiftRole` es `'guardia' | 'refuerzo' | 'guardia_ac'` y `rota_assignments.role` (`varchar(20)`) no necesita migración; `wheels` y `balanced` están retiradas y ya no hay selector de método). `src/scheduling/vacations.ts` define las vacaciones (`VacationRange`, `VacationDays`, `normaliseVacations`, `vacationDaysForYear`, `isOnVacation`), que las ruedas y `planAcRefuerzos` tratan como restricción dura. `src/scheduling/shift-config.ts` define la configuración de horarios por equipo (`ShiftConfig`, `DEFAULT_SHIFT_CONFIG`, `dayCategory`, `shiftFromRange`) de la que `shifts.ts` toma las horas desde 2027.
 - `src/rota/` gestiona la generación, recuperación, sustitución, exportación a Excel, entidades y mapeo de respuestas.
 - `src/teams/` gestiona los equipos (entidad `TeamEntity`, CRUD y lista de médicos, con las vacaciones de cada uno; `TeamsService.doctorsOf` la lee al generar y al validar altas y sustituciones manuales). `TeamsService.resolveTeamId` traduce el `team_id` opcional de las rutas `/rota` (por defecto, el equipo principal) y `team-id.pipe.ts` valida el parámetro con mensajes en español.
 - `src/health/` proporciona el endpoint de liveness `/health`.
@@ -65,7 +65,7 @@ Restricciones importantes:
 - `backend/test/unit/holidays.spec.ts` cubre el comportamiento de filtrado y caché de festivos.
 - `backend/test/e2e/app.e2e-spec.ts` cubre el contrato HTTP contra una base de datos `sql.js` en memoria.
 - `backend/test/e2e/teams.e2e-spec.ts` cubre los equipos: CRUD, validación en español, aislamiento de los cuadrantes por equipo y la persistencia y validación de las vacaciones.
-- `backend/test/unit/vacations.spec.ts` cubre la normalización de periodos y `vacationDaysForYear`; las vacaciones en las ruedas y en la generación están en `single-wheel.spec.ts` y `assignment.spec.ts`.
+- `backend/test/unit/vacations.spec.ts` cubre la normalización de periodos y `vacationDaysForYear`; las vacaciones en las ruedas y en la generación están en `single-wheel.spec.ts` y `assignment.spec.ts`, junto con el modo hueco y la cobertura AP (`describe('generateRotas: guardia AC cubierta por AP')`), la continuación en `continuation.spec.ts` y la edición manual y el Excel en `app.e2e-spec.ts` y `rota-export.e2e-spec.ts`.
 
 ## Notas Operativas
 

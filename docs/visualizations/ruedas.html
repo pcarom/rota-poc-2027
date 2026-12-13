@@ -85,6 +85,7 @@ header .lede { font-size: 1.15rem; color: var(--muted); margin-top: 16px; }
 .seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 4px; gap: 4px; flex-wrap: wrap; }
 .seg button { border: 0; background: transparent; color: var(--muted); font: 600 0.9rem var(--font-body); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+@media (max-width: 520px) { .seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 20px; } .seg button { padding: 8px 10px; font-size: 0.85rem; } }
 .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 0.9rem var(--font-body); padding: 9px 14px; border-radius: 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
 .btn:hover:not(:disabled) { background: var(--surface-2); }
@@ -92,6 +93,9 @@ header .lede { font-size: 1.15rem; color: var(--muted); margin-top: 16px; }
 .btn.primary { background: var(--navy); color: var(--surface); border-color: var(--navy); }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--navy); }
 button:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+.vac-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.vac-tools .btn[aria-pressed="true"] { background: var(--navy); color: var(--surface); border-color: var(--navy); }
+.vac-tools .note { flex: 1 1 18rem; min-width: 0; }
 .sim-pickers { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .month-pick { display: inline-flex; gap: 8px; align-items: center; font: 600 0.85rem var(--font-body); color: var(--muted); }
 .month-pick select { font: 600 0.9rem var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
@@ -114,6 +118,8 @@ button:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
 .wheel-name { font-family: var(--font-display); font-weight: 700; color: var(--wc); font-size: 0.95rem; }
 .wheel-sub { font: 600 0.68rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: -6px; }
 .wheel.wide { grid-column: 1 / -1; }
+.wheel.half { grid-column: span 2; }
+.seg-path.away { opacity: .3; }
 .wheel.wide svg { max-width: 210px; }
 .seg-path { stroke: var(--surface); stroke-width: 1.5; transition: stroke .3s; }
 .seg-path.picked { stroke: var(--ink); stroke-width: 3; }
@@ -140,11 +146,13 @@ button:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
 .pill.w { color: var(--surface); background: var(--wc); }
 .pill.special { color: var(--surface); background: var(--w-holiday); }
 .pill.single { color: var(--surface); background: var(--navy); }
+.pill.hueco { color: var(--surface); background: var(--ac); }
 .assigned { display: flex; flex-direction: column; gap: 6px; }
 .assigned-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 8px; align-items: center; font-size: 0.9rem; }
 .assigned-row .role { font: 700 0.72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
 .role.g { color: var(--ink); }
 .role.r { color: var(--ref); }
+.role.v { color: var(--muted); }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .steps li { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); gap: 8px; font-size: 0.92rem; line-height: 1.45; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); animation: rise .35s ease both; }
 .steps li .ic { font: 700 0.85rem var(--font-mono); width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; color: var(--surface); }
@@ -153,6 +161,13 @@ button:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
 .ic.deuda { background: var(--navy); }
 .ic.blando { background: var(--w-saturday); }
 .ic.giro { background: var(--w-holiday); }
+.ic.vacaciones { background: var(--muted); }
+.ic.hueco { background: var(--ac); }
+.ic.cobertura { background: var(--ap); }
+.ic.sincubrir { background: var(--debt); }
+.steps li.hueco { box-shadow: inset 3px 0 0 var(--ac); }
+.steps li.cobertura { box-shadow: inset 3px 0 0 var(--ap); }
+.steps li.sincubrir { background: var(--debt-soft); }
 .steps li.giro { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--w-holiday); }
 .steps li.salto { background: var(--debt-soft); }
 @keyframes rise { from { opacity: .3; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -168,6 +183,14 @@ button:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
 .cell .chip { font-size: 0.68rem; padding: 0 6px; }
 .cell .chip.r { box-shadow: inset 0 0 0 1.5px var(--ref); }
 .cell .chip.r::before { content: "R:"; font-family: var(--font-mono); opacity: .8; }
+.cell .chip.gac { box-shadow: inset 0 0 0 1.5px var(--ac); }
+.cell .chip.gap { box-shadow: inset 0 0 0 1.5px var(--ap); }
+.chip.cov::after { content: "(AP)"; font-family: var(--font-mono); font-size: 0.85em; opacity: .85; }
+.chip.none-chip { background: var(--debt-soft); color: var(--debt); }
+.chip.vac { background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
+.cell .away { font: 600 0.62rem var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }
+.cell.vsel { background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 8px); }
+.cell[aria-pressed="true"] { border-style: dashed; }
 
 /* Reglas */
 .rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 32px; }
@@ -212,6 +235,7 @@ footer code { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: a
 }
 @media (max-width: 600px) {
   .wheels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wheel.half { grid-column: span 1; }
   .rules { grid-template-columns: minmax(0, 1fr); }
   .sim { padding: 16px; }
   .counter { text-align: left; }
@@ -260,6 +284,13 @@ footer code { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: a
       <button type="button" class="btn" id="b-next">Siguiente ▶</button>
       <span class="counter mono" id="counter"></span>
     </div>
+    <div class="vac-tools" id="vac-tools" hidden>
+      <label class="month-pick" for="vac-who">Vacaciones de
+        <select id="vac-who"></select>
+      </label>
+      <button type="button" class="btn" id="vac-edit" aria-pressed="false">Editar vacaciones</button>
+      <span class="note" id="vac-hint"></span>
+    </div>
     <div class="sim-body">
       <div class="wheels" id="wheels"></div>
       <div class="day-panel" aria-live="polite">
@@ -272,6 +303,7 @@ footer code { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: a
       </div>
     </div>
     <div class="cal-wrap"><div class="cal" id="cal"></div></div>
+    <p class="note" id="cal-legend" hidden>Borde azul: guardia AC (con «(AP)», cubierta por un profesional AP). Borde verde: guardia AP. «R:» naranja: refuerzo. Rayado: de vacaciones el profesional elegido.</p>
     <p class="note" id="sc-note"></p>
     <div class="summary">
       <h3 id="sum-title">Resumen del año 2027</h3>
@@ -324,7 +356,7 @@ footer code { font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: a
   </section>
 
   <footer>
-    <p>Simulación generada en el navegador con la misma lógica que <code>backend/src/scheduling/single-wheel.ts</code> (<code>assignSingleWheel</code>). No incluye la continuación del año anterior (simula un año sin cuadrante previo) ni los refuerzos que hace un AC para llegar a 135 h al mes: las horas de las tablas son sólo de guardia. La simulación usa la configuración de horarios por defecto de los equipos (cada equipo puede cambiarla en la aplicación con «Horarios»): guardia de lunes a jueves 17h, viernes 18h, sábado no festivo 24h y domingo, festivo (también en sábado) o festivo especial 23h; refuerzo de lunes a viernes 7h y de sábado, domingo o festivo 12h, con un refuerzo al día salvo dos en festivo especial y en el segundo de dos festivos consecutivos. Festivos de 2027 en Alicante (Comunidad Valenciana) y festivos especiales de sanidad. Grupos de ejemplo tomados del grupo de médicos de la aplicación.</p>
+    <p>Simulación generada en el navegador con la misma lógica que <code>backend/src/scheduling/single-wheel.ts</code> (<code>assignSingleWheel</code>), incluidas las vacaciones por profesional: restricción dura, quien está de vacaciones se salta sin deuda; en el escenario «AC y AP · vacaciones», si el AC al que le toca la guardia está de vacaciones, su turno pasa sin deuda (modo hueco, <code>vacationGuardiaGap</code>) y la guardia AC la cubre AP. No incluye la continuación del año anterior (simula un año sin cuadrante previo) ni los refuerzos que hace un AC para llegar a 135 h al mes: las horas de las tablas son sólo de guardia. La simulación usa la configuración de horarios por defecto de los equipos (cada equipo puede cambiarla en la aplicación con «Horarios»): guardia de lunes a jueves 17h, viernes 18h, sábado no festivo 24h y domingo, festivo (también en sábado) o festivo especial 23h; refuerzo de lunes a viernes 7h y de sábado, domingo o festivo 12h, con un refuerzo al día salvo dos en festivo especial y en el segundo de dos festivos consecutivos. Festivos de 2027 en Alicante (Comunidad Valenciana) y festivos especiales de sanidad. Grupos de ejemplo tomados del grupo de profesionales de la aplicación.</p>
   </footer>
 </div>
 
@@ -347,7 +379,12 @@ function startsFullWorkWeek(days, i) {
   return true;
 }
 
-function simulate(pool, days, { breakWeeklyResonance = true, breakLapResonance = true } = {}) {
+// `vacations` (Map nombre -> Set de fechas ISO) es una restricción dura: quien está de vacaciones
+// nunca se elige y se le salta SIN deuda. `vacationGuardiaGap` (grupo AC): si, tras cobrar las
+// deudas libres, el del puntero de la rueda de guardias está de vacaciones, el puntero avanza
+// sin deuda y la guardia queda vacía (hueco) para que la cubra AP. Un día con `day.cover` (grupo
+// AP) pide una plaza más de guardia: la segunda elegida cubre la guardia AC (rol 'guardia_ac').
+function simulate(pool, days, { breakWeeklyResonance = true, breakLapResonance = true, vacations = null, vacationGuardiaGap = false } = {}) {
   const N = pool.length, st = stagger(N);
   const mk = (off) => Object.fromEntries(WHEELS.map((w) => [w, { start: (st[w] + off) % N, pointer: (st[w] + off) % N, pending: [], turns: 0 }]));
   // Rueda única: las cuatro claves de guardia apuntan al mismo objeto (puntero y deuda).
@@ -360,6 +397,8 @@ function simulate(pool, days, { breakWeeklyResonance = true, breakLapResonance =
     const wid = wheelIdOf(day);
     const rested = (d) => last.get(d) !== day.prev;
     const chosen = [], roles = {}, events = [];
+    let gap = false;
+    const away = (d) => !!vacations?.get(d)?.has(day.iso);
     // Corrección de la resonancia: con 5 médicos, el lunes de cada semana de 5 laborables
     // la rueda de refuerzos de laborables salta un puesto sin apuntar deuda.
     if (breakWeeklyResonance && N === 5 && startsFullWorkWeek(days, dayIndex)) {
@@ -376,8 +415,12 @@ function simulate(pool, days, { breakWeeklyResonance = true, breakLapResonance =
     }
     const fill = (role, count) => {
       const wheel = wheels[role][wid];
+      const free = (d) => rested(d) && !chosen.includes(d) && !away(d);
+      if (vacationGuardiaGap && role === 'guardia' && count > 0 && !wheel.pending.some(free) && away(pool[wheel.pointer])) {
+        events.push({ role, kind: 'hueco', doctor: pool[wheel.pointer] });
+        wheel.pointer = (wheel.pointer + 1) % N; wheel.turns++; count--; gap = true;
+      }
       const target = chosen.length + count;
-      const free = (d) => rested(d) && !chosen.includes(d);
       if (pool.filter(free).length >= count) {
         for (const d of [...wheel.pending]) {
           if (chosen.length < target && free(d)) {
@@ -388,13 +431,14 @@ function simulate(pool, days, { breakWeeklyResonance = true, breakLapResonance =
         for (let s = 0; chosen.length < target && s < N; s++) {
           const d = pool[wheel.pointer]; wheel.pointer = (wheel.pointer + 1) % N; wheel.turns++;
           if (free(d)) { chosen.push(d); roles[d] = role; events.push({ role, kind: 'turno', doctor: d }); }
-          else { wheel.pending.push(d); events.push({ role, kind: 'salto', doctor: d, reason: chosen.includes(d) ? 'hoy' : 'ayer' }); }
+          else if (!away(d)) { wheel.pending.push(d); events.push({ role, kind: 'salto', doctor: d, reason: chosen.includes(d) ? 'hoy' : 'ayer' }); }
+          else events.push({ role, kind: 'vacaciones', doctor: d });
         }
         return;
       }
       const cands = [...wheel.pending.map((id) => ({ id, off: null })), ...pool.map((_, off) => ({ id: pool[(wheel.pointer + off) % N], off }))];
       const seen = new Set(chosen);
-      const ord = cands.filter((e) => !seen.has(e.id) && seen.add(e.id));
+      const ord = cands.filter((e) => !away(e.id) && !seen.has(e.id) && seen.add(e.id));
       const picks = [...ord.filter((e) => rested(e.id)), ...ord.filter((e) => !rested(e.id))].slice(0, count);
       let far = -1;
       for (const p of picks) {
@@ -404,9 +448,14 @@ function simulate(pool, days, { breakWeeklyResonance = true, breakLapResonance =
       wheel.pointer = (wheel.pointer + far + 1) % N; wheel.turns += far + 1;
     };
     fill('guardia', day.guardias);
+    if (day.cover && chosen.length > 1) {
+      roles[chosen[1]] = 'guardia_ac';
+      const ev = events.find((e) => e.doctor === chosen[1] && ['turno', 'deuda', 'blando'].includes(e.kind));
+      if (ev) { ev.via = ev.kind; ev.kind = 'cobertura'; }
+    }
     if (day.refuerzos > 0) fill('refuerzo', day.refuerzos);
     for (const d of chosen) last.set(d, day.iso);
-    steps.push({ day, wheelId: wid, chosen: chosen.map((d) => ({ doctor: d, role: roles[d] })), events, state: snap() });
+    steps.push({ day, wheelId: wid, gap, coverMissing: !!day.cover && chosen.length < 2, chosen: chosen.map((d) => ({ doctor: d, role: roles[d] })), events, state: snap() });
   }
   return { initial, steps };
 }
@@ -443,38 +492,70 @@ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 
 function yearScenario(pool, withRef, month, startAt, note, label) {
   const sim = simulate(pool, buildDays('2027-01-01', '2027-12-31', HOLIDAYS_2027, withRef));
-  return { pool, withRef, sim, month, startAt, note, label };
+  return { groups: [{ key: 'main', pool, sim }], withRef, month, startAt, note, label };
 }
 // Primer día del año en que la rueda de guardias salta a alguien por un refuerzo del día anterior
-const firstGuardiaSkip = (sc) => sc.sim.steps.findIndex((s) => s.events.some((e) => e.role === 'guardia' && e.kind === 'salto'));
+const firstGuardiaSkip = (sc) => sc.groups[0].sim.steps.findIndex((s) => s.events.some((e) => e.role === 'guardia' && e.kind === 'salto'));
 const SCENARIOS = {
   ac4: yearScenario(AC_POOL, false, 3, 7,
-    'Grupo AC real de 4 médicos, sólo guardias, año 2027. La rueda de guardias no distingue el tipo de día: tras el viernes viene el sábado del siguiente de la lista, y así todo el año. Sin refuerzos en la simulación no hay saltos: cada médico hace una guardia de cada cuatro días.',
-    'AC · 4 médicos'),
+    'Grupo AC real de 4 profesionales, sólo guardias, año 2027. La rueda de guardias no distingue el tipo de día: tras el viernes viene el sábado del siguiente de la lista, y así todo el año. Sin refuerzos en la simulación no hay saltos: cada profesional hace una guardia de cada cuatro días.',
+    'AC · 4 profesionales'),
   ac7: yearScenario(AC_7, false, 1, 8,
-    'Un grupo AC hipotético de 7 médicos, múltiplo de 7. Sin corrección, cada médico caería siempre el mismo día de la semana. Con ella, cada 7 días la rueda gira un puesto sin deuda (paso morado ↷): el saltado hace el último día de la vuelta y el día de cada uno va rotando. Ver «Cuando el grupo va al compás de la semana» más abajo.',
-    'AC · 7 médicos'),
+    'Un grupo AC hipotético de 7 profesionales, múltiplo de 7. Sin corrección, cada profesional caería siempre el mismo día de la semana. Con ella, cada 7 días la rueda gira un puesto sin deuda (paso morado ↷): el saltado hace el último día de la vuelta y el día de cada uno va rotando. Ver «Cuando el grupo va al compás de la semana» más abajo.',
+    'AC · 7 profesionales'),
   ap: yearScenario(AP_POOL, true, 1, 0,
-    'Ejemplo AP con 8 médicos. Aguja sólida: la rueda única de guardias. Agujas discontinuas naranjas: las cuatro ruedas de refuerzo. Quien hace un refuerzo no puede hacer la guardia del día siguiente: si le toca, se le salta y conserva el turno.',
+    'Ejemplo AP con 8 profesionales. Aguja sólida: la rueda única de guardias. Agujas discontinuas naranjas: las cuatro ruedas de refuerzo. Quien hace un refuerzo no puede hacer la guardia del día siguiente: si le toca, se le salta y conserva el turno.',
     'AP · guardia y refuerzo'),
 };
+// Escenario acoplado: AC (modo hueco) y AP (cobertura de la guardia AC) sobre los mismos días y
+// con las mismas vacaciones. No simula los refuerzos AC por déficit mensual (`planAcRefuerzos`),
+// así que los refuerzos AP no se reducen por ellos.
+const isoRange = (a, b) => { const out = []; for (let d = new Date(a + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= b; d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10)); return out; };
+const VAC_SEED = { 'López': ['2027-03-08', '2027-03-21'], 'Gil': ['2027-03-15', '2027-03-21'] };
+function resim(sc) {
+  const [gAc, gAp] = sc.groups;
+  gAc.sim = simulate(gAc.pool, sc.acDays, { vacations: sc.vac, vacationGuardiaGap: true });
+  // Un día en que ningún AC hace la guardia es un hueco: AP pide una plaza más de guardia.
+  const gaps = new Set(gAc.sim.steps.filter((s) => s.chosen.length === 0).map((s) => s.day.iso));
+  gAp.sim = simulate(gAp.pool, sc.apDays.map((d) => ({ ...d, cover: gaps.has(d.iso), guardias: gaps.has(d.iso) ? 2 : 1 })), { vacations: sc.vac });
+}
+function coupledScenario() {
+  const sc = {
+    coupled: true, withRef: true, month: 3, startAt: 0, label: 'AC y AP · vacaciones',
+    acDays: buildDays('2027-01-01', '2027-12-31', HOLIDAYS_2027, false),
+    apDays: buildDays('2027-01-01', '2027-12-31', HOLIDAYS_2027, true),
+    groups: [{ key: 'ac', label: 'AC', pool: AC_5 }, { key: 'ap', label: 'AP', pool: AP_POOL }],
+    vac: new Map(Object.entries(VAC_SEED).map(([n, [a, b]]) => [n, new Set(isoRange(a, b))])),
+  };
+  resim(sc);
+  const first = sc.groups[0].sim.steps.find((s) => s.gap);
+  if (first) {
+    sc.month = Number(first.day.iso.slice(5, 7));
+    sc.startAt = sc.groups[0].sim.steps.filter((s) => s.day.iso.slice(5, 7) === first.day.iso.slice(5, 7) && s.day.iso <= first.day.iso).length;
+  }
+  sc.note = 'Dos grupos juntos, año 2027: AC con 5 profesionales y AP con 8, con vacaciones de ejemplo (López del 8 al 21 de marzo y Gil del 15 al 21). Cuando a un AC le toca la guardia y está de vacaciones, su turno pasa sin deuda y la guardia AC la cubre el siguiente de la rueda de guardias AP (marcado «(AP)»): los demás AC conservan sus días. Los refuerzos AC para llegar a 135 h al mes no se simulan aquí.';
+  return sc;
+}
+SCENARIOS.vac = coupledScenario();
 {
   // Arrancar el escenario AP en el primer salto de guardia por un refuerzo
-  const sc = SCENARIOS.ap, i = firstGuardiaSkip(sc);
+  const sc = SCENARIOS.ap, { sim } = sc.groups[0], i = firstGuardiaSkip(sc);
   if (i >= 0) {
-    const iso = sc.sim.steps[i].day.iso;
+    const iso = sim.steps[i].day.iso;
     sc.month = Number(iso.slice(5, 7));
-    sc.startAt = sc.sim.steps.filter((s) => s.day.iso.slice(5, 7) === iso.slice(5, 7) && s.day.iso <= iso).length;
+    sc.startAt = sim.steps.filter((s) => s.day.iso.slice(5, 7) === iso.slice(5, 7) && s.day.iso <= iso).length;
     sc.note += ` Ejemplo: el ${Number(iso.slice(8))} de ${MONTHS[sc.month - 1]}.`;
   }
 }
 // Días visibles y estado de partida del mes elegido (lo que dejan los meses anteriores)
-function view(sc) {
+function view(sc, key = sc.groups[0].key) {
+  const g = sc.groups.find((x) => x.key === key);
   const mm = String(sc.month).padStart(2, '0');
-  const first = sc.sim.steps.findIndex((s) => s.day.iso.slice(5, 7) === mm);
-  const steps = sc.sim.steps.filter((s) => s.day.iso.slice(5, 7) === mm);
-  return { steps, initial: first > 0 ? sc.sim.steps[first - 1].state : sc.sim.initial };
+  const first = g.sim.steps.findIndex((s) => s.day.iso.slice(5, 7) === mm);
+  const steps = g.sim.steps.filter((s) => s.day.iso.slice(5, 7) === mm);
+  return { steps, initial: first > 0 ? g.sim.steps[first - 1].state : g.sim.initial, pool: g.pool };
 }
+const awayOn = (sc, name, iso) => !!sc.vac?.get(name)?.has(iso);
 
 // ---------- Dibujo de una rueda ----------
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -520,61 +601,98 @@ const fmtDate = (iso) => new Intl.DateTimeFormat('es-ES', { weekday: 'long', day
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 let wheelEls = [];
 
-function chip(name, pool, extra = '') {
+const COVER_TITLE = 'Guardia AC cubierta por un profesional AP';
+function chip(name, pool, extra = '', title = '') {
   const i = pool.indexOf(name);
-  return `<span class="chip ${extra}" style="--h:${hueOf(i, pool.length)}">${name}</span>`;
+  return `<span class="chip ${extra}" style="--h:${hueOf(i, pool.length)}"${title ? ` title="${title}"` : ''}>${name}</span>`;
 }
 
-// Cada rueda dibujada: `wid` es su tipo de día ('single' para la rueda única de guardias)
-// y `roles` los papeles que muestra (agujas, médicos elegidos y deudas).
-function addWheel(box, { wid, roles, name, sub, color, wide }) {
-  const sc = scen();
+// Cada rueda dibujada: `group` es el grupo de profesionales al que pertenece, `wid` su tipo
+// de día ('single' para la rueda única de guardias) y `roles` los papeles que muestra
+// (agujas, profesionales elegidos y deudas).
+function addWheel(box, { group, wid, roles, name, sub, color, wide, half }) {
+  const pool = scen().groups.find((g) => g.key === group).pool;
   const wrap = document.createElement('div');
-  wrap.className = 'wheel' + (wide ? ' wide' : ''); wrap.style.setProperty('--wc', color);
+  wrap.className = 'wheel' + (wide ? ' wide' : '') + (half ? ' half' : ''); wrap.style.setProperty('--wc', color);
   wrap.innerHTML = (sub ? `<span class="wheel-sub">${sub}</span>` : '') + `<span class="wheel-name">${name}</span>`;
   const svg = el('svg', { viewBox: '0 0 200 200', role: 'img', 'aria-label': `Rueda de ${(sub ? sub + ' ' : '') + name.toLowerCase()}` });
   wrap.appendChild(svg);
-  const segs = ringSegments(svg, sc.pool, 92, 62);
+  const segs = ringSegments(svg, pool, 92, 62);
   const r = roles.includes('refuerzo') ? needle(svg, 'r', roles.length > 1 ? 44 : 52) : null;
   const g = roles.includes('guardia') ? needle(svg, 'g', 52) : null;
   el('circle', { cx: 100, cy: 100, r: 13, class: 'hub' }, svg);
   const debts = document.createElement('div'); debts.className = 'debts';
   wrap.appendChild(debts);
   box.appendChild(wrap);
-  wheelEls.push({ wid, roles, wrap, segs, g, r, debts });
+  wheelEls.push({ group, pool, wid, roles, wrap, segs, g, r, debts });
 }
 
 function buildWheels() {
   const sc = scen();
   const box = $('wheels'); box.innerHTML = ''; wheelEls = [];
-  addWheel(box, { wid: 'single', roles: ['guardia'], name: 'Rueda única', sub: 'guardias · todos los días', color: 'var(--navy)', wide: true });
-  if (sc.withRef) for (const w of WHEELS) addWheel(box, { wid: w, roles: ['refuerzo'], name: WHEEL_NAME[w], sub: 'refuerzo', color: `var(${WHEEL_VAR[w]})` });
+  if (sc.coupled) {
+    addWheel(box, { group: 'ac', wid: 'single', roles: ['guardia'], name: 'Rueda única AC', sub: 'guardias · modo hueco', color: 'var(--ac)', half: true });
+    addWheel(box, { group: 'ap', wid: 'single', roles: ['guardia', 'guardia_ac'], name: 'Rueda única AP', sub: 'guardias · y cobertura AC', color: 'var(--ap)', half: true });
+    for (const w of WHEELS) addWheel(box, { group: 'ap', wid: w, roles: ['refuerzo'], name: WHEEL_NAME[w], sub: 'refuerzo AP', color: `var(${WHEEL_VAR[w]})` });
+    return;
+  }
+  addWheel(box, { group: 'main', wid: 'single', roles: ['guardia'], name: 'Rueda única', sub: 'guardias · todos los días', color: 'var(--navy)', wide: true });
+  if (sc.withRef) for (const w of WHEELS) addWheel(box, { group: 'main', wid: w, roles: ['refuerzo'], name: WHEEL_NAME[w], sub: 'refuerzo', color: `var(${WHEEL_VAR[w]})` });
 }
 
 function angleOf(wstate, N) { return ((wstate.start + wstate.turns) * 360) / N + 180 / N; }
 
+// Profesionales de vacaciones un día, de todos los grupos del escenario
+function awayList(sc, iso) {
+  return sc.groups.flatMap((g) => g.pool.filter((n) => awayOn(sc, n, iso)).map((n) => ({ name: n, pool: g.pool })));
+}
+
+function eventText(sc, e, pool) {
+  const who = `<b>Dr. ${e.doctor}</b>`;
+  const papel = (role) => (role === 'guardia' ? 'la guardia' : 'el refuerzo');
+  if (e.kind === 'turno') return [`✓`, `Le toca a ${who} en la rueda: hace ${papel(e.role)}.`];
+  if (e.kind === 'deuda') return [`↺`, `${who} tenía una deuda en esta rueda y ya ha descansado: cobra su turno antes que nadie y hace ${papel(e.role)}.`];
+  if (e.kind === 'vacaciones') return [`V`, `Le toca a ${who}, pero está de vacaciones: se le salta <b>sin deuda</b> y a la vuelta ocupa su sitio natural en la rueda.`];
+  if (e.kind === 'hueco') return [`○`, `${who} está de vacaciones: su turno pasa <b>sin deuda</b> y la guardia AC la cubre AP. Los demás AC conservan sus días.`];
+  if (e.kind === 'cobertura') return [`⇄`, `${who} cubre la guardia AC y gasta su turno de la rueda de guardias AP.`];
+  if (e.kind === 'sincubrir') return [`!`, `Ningún profesional AP está disponible para cubrir la guardia AC: queda sin cubrir.`];
+  if (e.kind === 'giro' && e.lap) return [`↷`, `Grupo de ${pool.length} profesionales, múltiplo de 7: empieza una vuelta nueva y la rueda gira un puesto. Se salta a ${who} <b>sin deuda</b>; le tocará el último día de esta vuelta, así que no pierde la guardia y su día de la semana cambia.`];
+  if (e.kind === 'giro') return [`↷`, `Semana de 5 laborables con 5 profesionales: la rueda gira un puesto y se salta a ${who} <b>sin deuda</b>, para que el día de cada uno vaya rotando. Normalmente le tocará el viernes de esta semana.`];
+  if (e.kind === 'salto') return [`✕`, e.reason === 'hoy'
+    ? `Le toca a ${who}, pero ya tiene plaza hoy: se le salta y se le apunta una deuda.`
+    : `Le toca a ${who}, pero trabajó ayer: se le salta y se le apunta una deuda.`];
+  return [`!`, `No hay bastantes profesionales descansados: ${who} completa el día sin descanso.`];
+}
+
 function render() {
-  const sc = scen(), N = sc.pool.length, v = view(sc);
-  const total = v.steps.length;
-  const step = idx > 0 ? v.steps[idx - 1] : null;
-  const state = step ? step.state : v.initial;
+  const sc = scen();
+  const vs = Object.fromEntries(sc.groups.map((g) => [g.key, view(sc, g.key)]));
+  const main = vs[sc.groups[0].key];
+  const total = main.steps.length;
+  const stepOf = (key) => (idx > 0 ? vs[key].steps[idx - 1] : null);
+  const step = stepOf(sc.groups[0].key);
   $('counter').textContent = `Día ${idx} de ${total}`;
   $('b-prev').disabled = idx === 0; $('b-first').disabled = idx === 0;
   $('b-next').disabled = idx === total;
 
   for (const we of wheelEls) {
+    const gv = vs[we.group], N = we.pool.length, gstep = stepOf(we.group);
+    const state = gstep ? gstep.state : gv.initial;
     // La rueda única vive en las cuatro claves de guardia; se lee de cualquiera.
     const key = we.wid === 'single' ? 'weekday' : we.wid;
-    const active = !!step && (we.wid === 'single' || step.wheelId === we.wid);
+    const active = !!gstep && (we.wid === 'single' || gstep.wheelId === we.wid);
     we.wrap.classList.toggle('active', active);
     if (we.g) we.g.style.transform = `rotate(${angleOf(state.guardia[key], N)}deg)`;
     if (we.r) we.r.style.transform = `rotate(${angleOf(state.refuerzo[key], N)}deg)`;
-    const picked = active ? step.chosen.filter((c) => we.roles.includes(c.role)).map((c) => c.doctor) : [];
-    we.segs.forEach((s, i) => s.classList.toggle('picked', picked.includes(sc.pool[i])));
-    we.debts.innerHTML = we.roles.map((role) => {
+    const picked = active ? gstep.chosen.filter((c) => we.roles.includes(c.role)).map((c) => c.doctor) : [];
+    we.segs.forEach((s, i) => {
+      s.classList.toggle('picked', picked.includes(we.pool[i]));
+      s.classList.toggle('away', !!gstep && awayOn(sc, we.pool[i], gstep.day.iso));
+    });
+    we.debts.innerHTML = we.roles.filter((role) => role !== 'guardia_ac').map((role) => {
       const p = state[role][key].pending;
-      const tag = sc.withRef && we.roles.length > 1 ? (role === 'guardia' ? 'G ' : 'R ') : '';
-      return `<div class="debt-row"><span class="tag">${tag}deuda</span>${p.length ? p.map((d) => chip(d, sc.pool, 'debt')).join('') : '<span class="none">—</span>'}</div>`;
+      const tag = sc.withRef && we.roles.length > 1 && !sc.coupled ? (role === 'guardia' ? 'G ' : 'R ') : '';
+      return `<div class="debt-row"><span class="tag">${tag}deuda</span>${p.length ? p.map((d) => chip(d, we.pool, 'debt')).join('') : '<span class="none">—</span>'}</div>`;
     }).join('');
   }
 
@@ -588,43 +706,71 @@ function render() {
     $('day-date').textContent = cap(fmtDate(d.iso));
     const wheelPill = '<span class="pill single">Guardia: rueda única</span>' +
       (sc.withRef ? `<span class="pill w" style="--wc: var(${WHEEL_VAR[step.wheelId]})">Refuerzo: rueda de ${WHEEL_NAME[step.wheelId].toLowerCase()}</span>` : '');
+    const apStep = sc.coupled ? stepOf('ap') : null, acStep = sc.coupled ? stepOf('ac') : null;
     $('day-meta').innerHTML = wheelPill +
       (d.special ? '<span class="pill special">Festivo especial</span>' : '') +
-      (sc.withRef ? `<span class="pill">${d.refuerzos} refuerzo${d.refuerzos > 1 ? 's' : ''}</span>` : '');
-    const g = step.chosen.filter((c) => c.role === 'guardia'), r = step.chosen.filter((c) => c.role === 'refuerzo');
-    $('assigned').innerHTML = `<div class="assigned-row"><span class="role g">Guardia</span><span>${g.map((c) => chip(c.doctor, sc.pool)).join(' ')}</span></div>` +
-      (r.length ? `<div class="assigned-row"><span class="role r">Refuerzo</span><span>${r.map((c) => chip(c.doctor, sc.pool)).join(' ')}</span></div>` : '');
-    const papel = (role) => (role === 'guardia' ? 'la guardia' : 'el refuerzo');
-    const txt = (e) => {
-      const who = `<b>Dr. ${e.doctor}</b>`;
-      if (e.kind === 'turno') return [`✓`, `Le toca a ${who} en la rueda: hace ${papel(e.role)}.`];
-      if (e.kind === 'deuda') return [`↺`, `${who} tenía una deuda en esta rueda y ya ha descansado: cobra su turno antes que nadie y hace ${papel(e.role)}.`];
-      if (e.kind === 'giro' && e.lap) return [`↷`, `Grupo de ${sc.pool.length} médicos, múltiplo de 7: empieza una vuelta nueva y la rueda gira un puesto. Se salta a ${who} <b>sin deuda</b>; le tocará el último día de esta vuelta, así que no pierde la guardia y su día de la semana cambia.`];
-      if (e.kind === 'giro') return [`↷`, `Semana de 5 laborables con 5 médicos: la rueda gira un puesto y se salta a ${who} <b>sin deuda</b>, para que el día de cada uno vaya rotando. Normalmente le tocará el viernes de esta semana.`];
-      if (e.kind === 'salto') return [`✕`, e.reason === 'hoy'
-        ? `Le toca a ${who}, pero ya tiene plaza hoy: se le salta y se le apunta una deuda.`
-        : `Le toca a ${who}, pero trabajó ayer: se le salta y se le apunta una deuda.`];
-      return [`!`, `No hay bastantes médicos descansados: ${who} completa el día sin descanso.`];
-    };
-    $('steps').innerHTML = step.events.map((e) => {
-      const [ic, t] = txt(e);
-      return `<li class="${e.kind}"><span class="ic ${e.kind}" aria-hidden="true">${ic}</span><span>${sc.withRef ? `<span class="role ${e.role[0]}">${e.role === 'guardia' ? 'Guardia' : 'Refuerzo'} · </span>` : ''}${t}</span></li>`;
-    }).join('');
+      (sc.withRef ? `<span class="pill">${(apStep || step).day.refuerzos} refuerzo${(apStep || step).day.refuerzos > 1 ? 's' : ''}</span>` : '') +
+      (acStep && acStep.gap ? '<span class="pill hueco">Hueco AC cubierto por AP</span>' : '');
+    const awayNow = awayList(sc, d.iso);
+    const awayRow = awayNow.length ? `<div class="assigned-row"><span class="role v">Vacaciones</span><span>${awayNow.map((a) => chip(a.name, a.pool, 'vac')).join(' ')}</span></div>` : '';
+    if (sc.coupled) {
+      const acPool = sc.groups[0].pool, apPool = sc.groups[1].pool;
+      const acG = acStep.chosen.map((c) => chip(c.doctor, acPool));
+      const cover = apStep.chosen.filter((c) => c.role === 'guardia_ac').map((c) => chip(c.doctor, apPool, 'cov', COVER_TITLE));
+      const apG = apStep.chosen.filter((c) => c.role === 'guardia'), apR = apStep.chosen.filter((c) => c.role === 'refuerzo');
+      const acCell = acG.length ? acG.join(' ') : cover.length ? cover.join(' ') : '<span class="none">sin cubrir</span>';
+      $('assigned').innerHTML = `<div class="assigned-row"><span class="role g">Guardia AC</span><span>${acCell}</span></div>` +
+        `<div class="assigned-row"><span class="role g">Guardia AP</span><span>${apG.length ? apG.map((c) => chip(c.doctor, apPool)).join(' ') : '<span class="none">sin cubrir</span>'}</span></div>` +
+        (apR.length ? `<div class="assigned-row"><span class="role r">Refuerzo</span><span>${apR.map((c) => chip(c.doctor, apPool)).join(' ')}</span></div>` : '') + awayRow;
+      const lines = [
+        ...acStep.events.map((e) => ({ e, grp: 'AC', pool: acPool })),
+        ...apStep.events.map((e) => ({ e, grp: 'AP', pool: apPool })),
+        ...(apStep.coverMissing ? [{ e: { role: 'guardia', kind: 'sincubrir' }, grp: 'AP', pool: apPool }] : []),
+      ];
+      $('steps').innerHTML = lines.map(({ e, grp, pool }) => {
+        const [ic, t] = eventText(sc, e, pool);
+        return `<li class="${e.kind}"><span class="ic ${e.kind}" aria-hidden="true">${ic}</span><span><span class="role ${e.role[0]}">${grp} · ${e.role === 'guardia' ? 'Guardia' : 'Refuerzo'} · </span>${t}</span></li>`;
+      }).join('');
+    } else {
+      const g = step.chosen.filter((c) => c.role === 'guardia'), r = step.chosen.filter((c) => c.role === 'refuerzo');
+      $('assigned').innerHTML = `<div class="assigned-row"><span class="role g">Guardia</span><span>${g.map((c) => chip(c.doctor, vs.main.pool)).join(' ')}</span></div>` +
+        (r.length ? `<div class="assigned-row"><span class="role r">Refuerzo</span><span>${r.map((c) => chip(c.doctor, vs.main.pool)).join(' ')}</span></div>` : '');
+      $('steps').innerHTML = step.events.map((e) => {
+        const [ic, t] = eventText(sc, e, vs.main.pool);
+        return `<li class="${e.kind}"><span class="ic ${e.kind}" aria-hidden="true">${ic}</span><span>${sc.withRef ? `<span class="role ${e.role[0]}">${e.role === 'guardia' ? 'Guardia' : 'Refuerzo'} · </span>` : ''}${t}</span></li>`;
+      }).join('');
+    }
   }
   renderCalendar();
 }
 
 function renderCalendar() {
-  const sc = { ...scen(), ...view(scen()) };
+  const sc = scen();
+  const vs = Object.fromEntries(sc.groups.map((g) => [g.key, view(sc, g.key)]));
+  const steps = vs[sc.groups[0].key].steps;
   const cal = $('cal');
   const dows = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   let html = dows.map((d) => `<div class="dow">${d}</div>`).join('');
-  const lead = (sc.steps[0].day.weekday + 6) % 7;
+  const lead = (steps[0].day.weekday + 6) % 7;
   html += '<div></div>'.repeat(lead);
-  sc.steps.forEach((s, i) => {
-    const done = i < idx;
-    const chips = done ? s.chosen.map((c) => chip(c.doctor, sc.pool, c.role === 'refuerzo' ? 'r' : '')).join('') : '';
-    html += `<button type="button" class="cell ${done ? '' : 'future'} ${i === idx - 1 ? 'current' : ''}" data-i="${i + 1}" style="--wc: var(${WHEEL_VAR[s.wheelId]})" aria-label="${fmtDate(s.day.iso)}"><span class="n"><span>${s.day.n}</span>${s.day.special ? '<span class="star" title="Festivo especial">★</span>' : ''}</span>${chips}</button>`;
+  const who = sc.coupled ? $('vac-who').value : '';
+  steps.forEach((s, i) => {
+    // En el editor de vacaciones se ve el efecto de cada cambio en todo el mes.
+    const done = i < idx || (sc.coupled && editVac);
+    let chips = '';
+    if (done && sc.coupled) {
+      const acPool = sc.groups[0].pool, apPool = sc.groups[1].pool, ap = vs.ap.steps[i];
+      const acC = vs.ac.steps[i].chosen.map((c) => chip(c.doctor, acPool, 'gac'));
+      const cov = ap.chosen.filter((c) => c.role === 'guardia_ac').map((c) => chip(c.doctor, apPool, 'gac cov', COVER_TITLE));
+      chips = (acC.length ? acC : cov.length ? cov : ['<span class="chip gac none-chip">sin cubrir</span>']).join('') +
+        ap.chosen.filter((c) => c.role !== 'guardia_ac').map((c) => chip(c.doctor, apPool, c.role === 'refuerzo' ? 'r' : 'gap')).join('');
+    } else if (done) {
+      chips = s.chosen.map((c) => chip(c.doctor, vs.main.pool, c.role === 'refuerzo' ? 'r' : '')).join('');
+    }
+    const away = awayList(sc, s.day.iso);
+    const awayTxt = away.length ? `<span class="away" title="De vacaciones: ${away.map((a) => a.name).join(', ')}">Vac: ${away.map((a) => short(a.name)).join(' ')}</span>` : '';
+    const sel = sc.coupled && editVac && awayOn(sc, who, s.day.iso);
+    html += `<button type="button" class="cell ${done ? '' : 'future'} ${i === idx - 1 ? 'current' : ''} ${sel ? 'vsel' : ''}" data-i="${i + 1}" style="--wc: var(${WHEEL_VAR[s.wheelId]})" aria-label="${fmtDate(s.day.iso)}${away.length ? '. De vacaciones: ' + away.map((a) => a.name).join(', ') : ''}"${sc.coupled && editVac ? ` aria-pressed="${sel}"` : ''}><span class="n"><span>${s.day.n}</span>${s.day.special ? '<span class="star" title="Festivo especial">★</span>' : ''}</span>${chips}${awayTxt}</button>`;
   });
   cal.innerHTML = html;
 }
@@ -646,10 +792,11 @@ function guardiaHoursFor(day) {
   return day.weekday === 5 ? 18 : 17;
 }
 function tally(sim, pool) {
-  const rows = Object.fromEntries(pool.map((d) => [d, { weekday: 0, saturday: 0, sunday: 0, holiday: 0, g: 0, r: 0, skips: 0, hours: 0 }]));
+  const rows = Object.fromEntries(pool.map((d) => [d, { weekday: 0, saturday: 0, sunday: 0, holiday: 0, g: 0, r: 0, c: 0, skips: 0, hours: 0 }]));
   for (const s of sim.steps) {
     for (const c of s.chosen) {
       if (c.role === 'guardia') { rows[c.doctor][s.wheelId]++; rows[c.doctor].g++; rows[c.doctor].hours += guardiaHoursFor(s.day); }
+      else if (c.role === 'guardia_ac') rows[c.doctor].c++;
       else rows[c.doctor].r++;
     }
     for (const e of s.events) if (e.kind === 'salto') rows[e.doctor].skips++;
@@ -658,14 +805,47 @@ function tally(sim, pool) {
 }
 function renderSummary() {
   const sc = scen();
-  const rows = tally(sc.sim, sc.pool);
+  if (sc.coupled) {
+    $('sum-title').textContent = `Resumen del año 2027 · ${sc.groups[0].pool.length} profesionales AC y ${sc.groups[1].pool.length} AP`;
+    $('sum').innerHTML = '<thead><tr><th>Profesional</th><th>Grupo</th><th>Guardias</th><th>Cobertura AC</th><th>Refuerzos</th><th>Veces saltado</th><th>Días de vacaciones</th></tr></thead><tbody>' +
+      sc.groups.map((g) => {
+        const rows = tally(g.sim, g.pool);
+        return g.pool.map((d) => {
+          const r = rows[d], vd = sc.vac.get(d)?.size ?? 0;
+          return `<tr><td>${chip(d, g.pool)}</td><td>${g.label}</td><td>${r.g}</td><td class="${r.c ? '' : 'zero'}">${r.c}</td><td>${r.r}</td><td class="skips ${r.skips ? '' : 'zero'}">${r.skips}</td><td class="${vd ? '' : 'zero'}">${vd}</td></tr>`;
+        }).join('');
+      }).join('') + '</tbody>';
+    return;
+  }
+  const { sim, pool } = sc.groups[0];
+  const rows = tally(sim, pool);
   const cols = sc.withRef ? [['g', 'Guardias'], ['r', 'Refuerzos']] : WHEELS.map((w) => [w, WHEEL_NAME[w]]).concat([['hours', 'Horas']]);
-  $('sum-title').textContent = `Resumen del año 2027 · ${sc.pool.length} médicos ${sc.withRef ? 'AP' : 'AC'}`;
-  $('sum').innerHTML = `<thead><tr><th>Médico</th>${cols.map(([, n]) => `<th>${n}</th>`).join('')}<th>${sc.withRef ? '' : 'Total'}</th><th>Veces saltado</th></tr></thead><tbody>` +
-    sc.pool.map((d) => {
+  $('sum-title').textContent = `Resumen del año 2027 · ${pool.length} profesionales ${sc.withRef ? 'AP' : 'AC'}`;
+  $('sum').innerHTML = `<thead><tr><th>Profesional</th>${cols.map(([, n]) => `<th>${n}</th>`).join('')}<th>${sc.withRef ? '' : 'Total'}</th><th>Veces saltado</th></tr></thead><tbody>` +
+    pool.map((d) => {
       const r = rows[d];
-      return `<tr><td>${chip(d, sc.pool)}</td>${cols.map(([k]) => `<td>${r[k]}</td>`).join('')}<td>${sc.withRef ? '' : r.g}</td><td class="skips ${r.skips ? '' : 'zero'}">${r.skips}</td></tr>`;
+      return `<tr><td>${chip(d, pool)}</td>${cols.map(([k]) => `<td>${r[k]}</td>`).join('')}<td>${sc.withRef ? '' : r.g}</td><td class="skips ${r.skips ? '' : 'zero'}">${r.skips}</td></tr>`;
     }).join('') + '</tbody>';
+}
+
+// ---------- Editor de vacaciones (sólo en el escenario acoplado) ----------
+let editVac = false;
+function setEditVac(on) {
+  editVac = on;
+  $('vac-edit').setAttribute('aria-pressed', String(on));
+  $('vac-hint').textContent = on
+    ? 'Pulse un día del calendario para marcar o quitar las vacaciones del profesional elegido (rayado). Desactive «Editar vacaciones» para volver a saltar a un día.'
+    : 'Pulse «Editar vacaciones» para marcar días con el calendario; mientras tanto, pulsar un día salta a él.';
+}
+function toggleVacation(name, iso) {
+  const sc = scen();
+  let set = sc.vac.get(name);
+  if (!set) { set = new Set(); sc.vac.set(name, set); }
+  if (!set.delete(iso)) set.add(iso);
+  if (!set.size) sc.vac.delete(name);
+  resim(sc);
+  renderSummary();
+  render();
 }
 
 function setScenario(name, month) {
@@ -675,6 +855,13 @@ function setScenario(name, month) {
   document.querySelectorAll('[data-sc]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sc === name)));
   $('month').value = String(sc.month);
   $('sc-note').textContent = sc.note;
+  $('vac-tools').hidden = !sc.coupled;
+  $('cal-legend').hidden = !sc.coupled;
+  if (sc.coupled) {
+    $('vac-who').innerHTML = sc.groups.map((g) => `<optgroup label="${g.label}">${g.pool.map((n) => `<option value="${n}">${n}</option>`).join('')}</optgroup>`).join('');
+    if (!$('vac-who').value) $('vac-who').value = Object.keys(VAC_SEED)[0];
+  }
+  setEditVac(false);
   buildWheels();
   renderSummary();
   // Colocar agujas sin animación al cambiar de escenario
@@ -692,7 +879,15 @@ $('sc-picker').innerHTML = Object.entries(SCENARIOS).map(([k, sc]) => `<button t
 $('sc-picker').addEventListener('click', (e) => { const b = e.target.closest('[data-sc]'); if (b) setScenario(b.dataset.sc); });
 $('month').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${cap(m)}</option>`).join('');
 $('month').addEventListener('change', (e) => setScenario(current, Number(e.target.value)));
-$('cal').addEventListener('click', (e) => { const c = e.target.closest('.cell'); if (c) { stop(); go(Number(c.dataset.i)); } });
+$('vac-edit').addEventListener('click', () => { stop(); setEditVac(!editVac); renderCalendar(); });
+$('vac-who').addEventListener('change', () => renderCalendar());
+$('cal').addEventListener('click', (e) => {
+  const c = e.target.closest('.cell');
+  if (!c) return;
+  stop();
+  if (scen().coupled && editVac) toggleVacation($('vac-who').value, view(scen()).steps[Number(c.dataset.i) - 1].day.iso);
+  else go(Number(c.dataset.i));
+});
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input,textarea,select')) return;
   if (e.key === 'ArrowRight') { stop(); go(idx + 1); }

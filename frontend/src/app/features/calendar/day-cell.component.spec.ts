@@ -208,6 +208,62 @@ describe('DayCellComponent', () => {
     expect(fixture.nativeElement.querySelector('.ap-section .doctor-pill').classList.contains('refuerzo')).toBe(false);
   });
 
+  describe('guardia AC cubierta por un profesional AP', () => {
+    const coveredDay: MergedDayAssignment = {
+      date: '2026-08-10',
+      day_type: 'weekday',
+      shift_start: '15:00',
+      shift_end: '08:00+1',
+      duration_hours: 17,
+      acDoctors: [{ doctor_id: 'doc-002', doctor_name: 'Dr. Lopez', role: 'refuerzo' }],
+      apDoctors: [
+        { doctor_id: 'doc-011', doctor_name: 'Dr. Navarro', role: 'guardia' },
+        { doctor_id: 'doc-012', doctor_name: 'Dr. Torres', role: 'guardia_ac' },
+      ],
+    };
+
+    const names = (selector: string): string[] =>
+      [...fixture.nativeElement.querySelectorAll(selector)].map((pill: Element) => pill.textContent!.trim());
+
+    it('muestra la cobertura en el bloque AC con el sufijo «(AP)» y su title', () => {
+      render(coveredDay);
+
+      expect(names('.ac-section .doctor-pill')).toEqual(['Dr. Torres (AP)']);
+      const pill: HTMLElement = fixture.nativeElement.querySelector('.ac-section .doctor-pill');
+      expect(pill.getAttribute('title')).toBe('Guardia AC cubierta por un profesional AP');
+    });
+
+    it('no la repite como segunda guardia AP ni como refuerzo', () => {
+      render(coveredDay);
+
+      expect(names('.ap-section .doctor-pill')).toEqual(['Dr. Navarro']);
+      expect(names('.refuerzo-section .doctor-pill')).toEqual(['Dr. Lopez (AC)']);
+    });
+
+    it('con una guardia AC normal la cobertura se añade tras ella', () => {
+      render({
+        ...coveredDay,
+        acDoctors: [{ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', role: 'guardia' }],
+      });
+
+      expect(names('.ac-section .doctor-pill')).toEqual(['Dr. Garcia', 'Dr. Torres (AP)']);
+    });
+
+    it('si quien cubre está de vacaciones, el title de conflicto prevalece', () => {
+      render(coveredDay, { absent: [{ id: 'doc-012', name: 'Dr. Torres', department: 'X', rota_type: 'AP' } as Doctor] });
+
+      const pill: HTMLElement = fixture.nativeElement.querySelector('.ac-section .doctor-pill');
+      expect(pill.classList.contains('conflict')).toBe(true);
+      expect(pill.getAttribute('title')).toBe('De vacaciones este día');
+    });
+
+    it('en la vista de día (no ampliable) se muestra igual', () => {
+      render(coveredDay, { zoomable: false });
+
+      expect(names('.ac-section .doctor-pill')).toEqual(['Dr. Torres (AP)']);
+    });
+  });
+
   it('sin papel explícito trata a todos como guardia', () => {
     render(mockAssignment);
     expect(fixture.nativeElement.querySelector('.refuerzo-section')).toBeNull();

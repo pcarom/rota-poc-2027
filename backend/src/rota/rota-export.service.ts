@@ -10,7 +10,7 @@ import {
   getYearWeeks,
 } from '../common/date.utils';
 import { isSanidadSpecialHoliday } from '../common/sanidad-holidays';
-import { DayAssignment, DayType, RotaResponse, RotaType, ShiftRole } from './rota.types';
+import { DayAssignment, DayType, DoctorRef, RotaResponse, RotaType, ShiftRole } from './rota.types';
 
 const NOMBRES_DIA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
@@ -24,6 +24,7 @@ const NOMBRES_MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Se
 
 const NOMBRES_PAPEL: Record<ShiftRole, string> = {
   guardia: 'Guardia',
+  guardia_ac: 'Guardia AC',
   refuerzo: 'Refuerzo',
 };
 
@@ -103,6 +104,9 @@ const CABECERA_MESES = [
 ];
 
 const ANCHOS_TOTALES = [26, 10, 13, 11, 14, 14, 10, 12];
+
+// Orden de los papeles dentro de un día y en «Horarios»: guardia, guardia AC cubierta por AP, refuerzo.
+const ORDEN_PAPEL: Record<ShiftRole, number> = { guardia: 0, guardia_ac: 1, refuerzo: 2 };
 
 // Una asignación (guardia o refuerzo) de un médico en un día concreto, con las horas
 // reales guardadas (no recalculadas) y la semana/mes del día. Base común de las hojas
@@ -216,9 +220,7 @@ export class RotaExportService {
       }
     }
     return filas.sort(
-      (left, right) =>
-        compareIsoDates(left.date, right.date) ||
-        (left.role === right.role ? 0 : left.role === 'guardia' ? -1 : 1),
+      (left, right) => compareIsoDates(left.date, right.date) || ORDEN_PAPEL[left.role] - ORDEN_PAPEL[right.role],
     );
   }
 
@@ -238,8 +240,12 @@ export class RotaExportService {
       sheet.addRow([
         fromIsoDate(fecha),
         ...this.columnasDia(fecha, tipoDia),
-        ...this.guardiaColumns(diaAc),
-        ...this.guardiaColumns(diaAp),
+        // La guardia AC que cubre un AP vive en el cuadrante AP pero es la guardia AC del día.
+        ...this.guardiaColumns([
+          ...this.conPapel(diaAc, 'guardia'),
+          ...this.conPapel(diaAp, 'guardia_ac', ' (AP)'),
+        ]),
+        ...this.guardiaColumns(this.conPapel(diaAp, 'guardia')),
         ...this.refuerzoColumns(diaAc, diaAp),
       ]);
     }
@@ -254,15 +260,23 @@ export class RotaExportService {
     ];
   }
 
-  private guardiaColumns(day?: DayAssignment): Array<string | number | null> {
-    const guardias = day?.doctors.filter((doctor) => doctor.role !== 'refuerzo') ?? [];
-    if (!day || guardias.length === 0) {
+  // Asignaciones del día con ese papel, con el nombre que se muestra (y su sufijo).
+  private conPapel(day: DayAssignment | undefined, role: ShiftRole, sufijo = ''): Array<{ doctor: DoctorRef; nombre: string }> {
+    return (day?.doctors ?? [])
+      .filter((doctor) => doctor.role === role)
+      .map((doctor) => ({ doctor, nombre: `${doctor.doctor_name}${sufijo}` }));
+  }
+
+  // Las guardias comparten el horario del día: basta con el de la primera.
+  private guardiaColumns(guardias: Array<{ doctor: DoctorRef; nombre: string }>): Array<string | number | null> {
+    if (guardias.length === 0) {
       return [null, null, null];
     }
+    const [{ doctor }] = guardias;
     return [
-      guardias.map((doctor) => doctor.doctor_name).join(', '),
-      `${day.shift_start}–${day.shift_end}`,
-      day.duration_hours,
+      guardias.map(({ nombre }) => nombre).join(', '),
+      `${doctor.shift_start}–${doctor.shift_end}`,
+      doctor.duration_hours,
     ];
   }
 
@@ -325,12 +339,9 @@ export class RotaExportService {
     acumularGrupo(ac, 'turnosAc');
     acumularGrupo(ap, 'turnosAp');
 
-    const filas = [...grupos.values()].sort((left, right) => {
-      if (left.role !== right.role) {
-        return left.role === 'guardia' ? -1 : 1;
-      }
-      return left.durationHours - right.durationHours;
-    });
+    const filas = [...grupos.values()].sort(
+      (left, right) => ORDEN_PAPEL[left.role] - ORDEN_PAPEL[right.role] || left.durationHours - right.durationHours,
+    );
 
     for (const grupo of filas) {
       sheet.addRow([
@@ -463,7 +474,7 @@ export class RotaExportService {
         fila.doctorName,
         NOMBRES_PAPEL[fila.role],
         `${fila.shiftStart}–${fila.shiftEnd}`,
-        fila.role === 'guardia' ? fila.durationHours : 0,
+        fila.role === 'refuerzo' ? 0 : fila.durationHours,
         fila.role === 'refuerzo' ? fila.durationHours : 0,
         fila.durationHours,
       ]);

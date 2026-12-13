@@ -116,6 +116,13 @@ export function staggeredInitialPointers(poolSize: number): Record<WheelId, numb
  * cubren los que se puedan (primero la guardia) y el resto queda sin cubrir: el día
  * devuelve menos médicos de los requeridos, nunca un error.
  *
+ * `vacationGuardiaGap` (desactivada por defecto; la usa el grupo AC): si, tras cobrar las
+ * deudas libres de la cola, el médico del puntero de la rueda de guardias está de
+ * vacaciones, el puntero avanza un puesto SIN deuda y esa guardia queda vacía (hueco) en
+ * lugar de pasar al siguiente: los demás conservan exactamente sus días y el hueco lo cubre
+ * otro grupo. Sólo afecta al médico del puntero; un ausente al que se llega tras un salto
+ * por descanso se salta sin deuda como siempre. Las ruedas de refuerzos no cambian.
+ *
  * `breakWeeklyResonance` (activada por defecto) aplica la corrección de la resonancia
  * semanal a la rueda de refuerzos de laborables; ver `startsFullWorkWeek`.
  *
@@ -131,9 +138,11 @@ export function assignSingleWheel(
   {
     breakWeeklyResonance = true,
     breakLapResonance = true,
+    vacationGuardiaGap = false,
   }: {
     breakWeeklyResonance?: boolean;
     breakLapResonance?: boolean;
+    vacationGuardiaGap?: boolean;
   } = {},
 ): DoctorInput[][] {
   const { pool, days } = input;
@@ -198,10 +207,24 @@ export function assignSingleWheel(
     }
 
     const chosen: string[] = [];
-    const fill = (wheel: Wheel, count: number): void => {
-      const target = chosen.length + count;
+    const fill = (wheel: Wheel, requested: number): void => {
       const isFree = (doctorId: string): boolean =>
         isRested(doctorId) && !chosen.includes(doctorId) && !isAway(doctorId);
+      let count = requested;
+      // Modo hueco: el turno del ausente queda vacío para que lo cubra el otro grupo y el resto
+      // del grupo conserve sus días. Va antes de elegir el camino (normal o descanso blando)
+      // para que ambos lo apliquen igual; una deuda libre en la cola se cobra antes.
+      if (
+        vacationGuardiaGap &&
+        wheel === guardiaWheel &&
+        count > 0 &&
+        !wheel.pending.some(isFree) &&
+        isAway(pool[wheel.pointer].id)
+      ) {
+        wheel.pointer = (wheel.pointer + 1) % size;
+        count -= 1;
+      }
+      const target = chosen.length + count;
       const freeCount = pool.filter((doctor) => isFree(doctor.id)).length;
 
       if (freeCount >= count) {

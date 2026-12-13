@@ -2,8 +2,10 @@ export type RotaType = 'AC' | 'AP';
 export type DayType = 'weekday' | 'saturday' | 'holiday';
 // Guardia: la plaza principal del día de cada grupo (AC o AP). Refuerzo: plaza adicional
 // con su propio horario de refuerzo, cubierta por un AP o, si le faltan horas en el mes,
-// por un AC.
-export type ShiftRole = 'guardia' | 'refuerzo';
+// por un AC. Guardia AC (`guardia_ac`): la guardia AC de un día en que el AC al que le
+// tocaba está de vacaciones, cubierta por un AP; vive en el cuadrante AP con el horario de
+// la guardia y cuenta como horas de guardia del AP.
+export type ShiftRole = 'guardia' | 'refuerzo' | 'guardia_ac';
 
 export interface DoctorInput {
   id: string;

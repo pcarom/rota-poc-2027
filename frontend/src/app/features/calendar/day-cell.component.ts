@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { CdkDropList, CdkDragDrop } from '@angular/cdk/drag-drop';
-import { MergedDayAssignment, DoctorRef } from '../../core/models/rota.model';
+import { MergedDayAssignment, DoctorRef, isOwnGuardia } from '../../core/models/rota.model';
 import { Doctor } from '../../core/models/doctor.model';
 
 export interface ReplacementEvent {
@@ -62,13 +62,13 @@ export interface DayContextMenuEvent {
           @if (acGuardias().length > 0) {
             <div class="ac-section" title="Atención Continuada">
               <span class="section-header">AC</span>
-              @for (doc of acGuardias(); track doc.doctor_id) {
+              @for (guardia of acGuardias(); track guardia.doctor.doctor_id) {
                 <span
                   class="doctor-pill clickable"
-                  [class.conflict]="isAbsent(doc.doctor_id)"
-                  [attr.title]="isAbsent(doc.doctor_id) ? vacationConflictTitle : null"
-                  (click)="onDoctorClick($event, doc)"
-                >{{ doc.doctor_name }}</span>
+                  [class.conflict]="isAbsent(guardia.doctor.doctor_id)"
+                  [attr.title]="isAbsent(guardia.doctor.doctor_id) ? vacationConflictTitle : (guardia.coveredByAp ? apCoverTitle : null)"
+                  (click)="onDoctorClick($event, guardia.doctor)"
+                >{{ guardia.doctor.doctor_name }}@if (guardia.coveredByAp) { (AP)}</span>
               }
             </div>
           }
@@ -366,18 +366,29 @@ export class DayCellComponent {
   readonly absent = input<readonly Doctor[]>(NO_ABSENT);
 
   protected readonly vacationConflictTitle = 'De vacaciones este día';
+  protected readonly apCoverTitle = 'Guardia AC cubierta por un profesional AP';
 
   readonly doctorDropped = output<ReplacementEvent>();
   readonly doctorClicked = output<{ doctor_id: string; doctor_name: string }>();
   readonly daySelected = output<string>();
   readonly dayContextMenu = output<DayContextMenuEvent>();
 
-  readonly acGuardias = computed(() =>
-    (this.assignment()?.acDoctors ?? []).filter((doctor) => doctor.role !== 'refuerzo'),
-  );
+  /** Guardias AC del día: la cobertura de un profesional AP vive en el cuadrante AP y va después de la guardia del AC */
+  readonly acGuardias = computed(() => {
+    const assignment = this.assignment();
+    if (!assignment) return [];
+    return [
+      ...assignment.acDoctors
+        .filter((doctor) => doctor.role !== 'refuerzo')
+        .map((doctor) => ({ doctor, coveredByAp: false })),
+      ...assignment.apDoctors
+        .filter((doctor) => doctor.role === 'guardia_ac')
+        .map((doctor) => ({ doctor, coveredByAp: true })),
+    ];
+  });
 
   readonly apGuardias = computed(() =>
-    (this.assignment()?.apDoctors ?? []).filter((doctor) => doctor.role !== 'refuerzo'),
+    (this.assignment()?.apDoctors ?? []).filter(isOwnGuardia),
   );
 
   /** Refuerzos del día: primero los AP y después los que cubre un médico AC */

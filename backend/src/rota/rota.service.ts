@@ -288,8 +288,13 @@ export class RotaService {
         // del cuadrante del médico saliente y entra en el del entrante con el horario
         // de refuerzo.
         if (assignment.role !== 'refuerzo') {
+          const guardia =
+            assignment.role === 'guardia_ac' ? 'cubre la guardia AC' : `hace la guardia ${oldRotaType}`;
+          const oldName =
+            (oldRota.pool as DoctorInput[]).find((doctor) => doctor.id === request.old_doctor_id)?.name ??
+            request.old_doctor_id;
           throw new BadRequestException(
-            `Sólo se puede sustituir un refuerzo de otro grupo; ${request.old_doctor_id} hace la guardia ${oldRotaType} el ${request.date}.`,
+            `Sólo se puede sustituir un refuerzo de otro grupo; ${oldName} ${guardia} el ${request.date}.`,
           );
         }
         await assignmentRepository.remove(assignment);
@@ -314,7 +319,12 @@ export class RotaService {
       await this.assertNotOnVacation(resolvedTeamId, request.doctor_id, request.date);
 
       const dayAssignments = rota.assignments.filter((candidate) => candidate.date === request.date);
-      if (dayAssignments.length === 0) {
+      // Un día con la guardia AC cubierta por un AP no tiene filas en el cuadrante AC: la
+      // guardia está en el AP.
+      const dayType =
+        dayAssignments[0]?.dayType ??
+        (rotaType === 'AC' ? await this.apCoverDayType(manager, resolvedTeamId, year, request.date) : undefined);
+      if (dayType === undefined) {
         throw new NotFoundException(
           `No hay ninguna guardia el ${request.date} a la que añadir un profesional.`,
         );
@@ -327,11 +337,28 @@ export class RotaService {
 
       // Tanto en AC como en AP se añade un refuerzo, con el horario de refuerzo del día.
       await assignmentRepository.save(
-        this.newRefuerzo(assignmentRepository, rota.id, request.date, dayAssignments[0].dayType, request.doctor_id, refuerzoShift),
+        this.newRefuerzo(assignmentRepository, rota.id, request.date, dayType, request.doctor_id, refuerzoShift),
       );
 
       return this.refreshedResponse(rotaRepository, rota.id);
     });
+  }
+
+  /** Tipo de día de la guardia AC que cubre un AP ese día (fila `guardia_ac` del cuadrante AP del equipo). */
+  private async apCoverDayType(
+    manager: EntityManager,
+    teamId: number,
+    year: number,
+    date: string,
+  ): Promise<string | undefined> {
+    const apRota = await manager.findOne(RotaEntity, { where: { teamId, year, rotaType: 'AP' } });
+    if (!apRota) {
+      return undefined;
+    }
+    const cover = await manager.findOne(RotaAssignmentEntity, {
+      where: { rotaId: apRota.id, date, role: 'guardia_ac' },
+    });
+    return cover?.dayType;
   }
 
   private async findRotaForEdit(

@@ -13,7 +13,8 @@ export interface DoctorIn {
   department: string;
 }
 
-export type ShiftRole = 'guardia' | 'refuerzo';
+// `guardia_ac`: guardia AC cubierta por un AP (ver `ShiftRole` en scheduling.types).
+export type ShiftRole = 'guardia' | 'refuerzo' | 'guardia_ac';
 
 export interface DoctorRef {
   doctor_id: string;

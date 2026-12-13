@@ -1108,6 +1108,11 @@ describe('App', () => {
           doctors: [{ doctor_id: 'doc-011', doctor_name: 'Dr. Navarro', role: 'guardia' }] },
         { date: day('08-07'), day_type: 'weekday', shift_start: '15:00', shift_end: '22:00', duration_hours: 7,
           doctors: [{ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', role: 'refuerzo' }] },
+        { date: day('08-10'), day_type: 'weekday', shift_start: '15:00', shift_end: '08:00+1', duration_hours: 17,
+          doctors: [
+            { doctor_id: 'doc-012', doctor_name: 'Dr. Torres', role: 'guardia' },
+            { doctor_id: 'doc-011', doctor_name: 'Dr. Navarro', role: 'guardia_ac' },
+          ] },
       ],
     };
 
@@ -1148,6 +1153,18 @@ describe('App', () => {
       expect(title('08-06')).toBeNull();
     });
 
+    it('etiqueta como «guardia AC» la cobertura de un AP', () => {
+      const { fixture, el } = setup();
+      fixture.componentInstance['onPoolTabChange']('AP');
+      fixture.detectChanges();
+      openFirstCard(fixture, el);
+
+      const title = (mmdd: string) => el.querySelector(`app-vacations-dialog button.day[data-date="${day(mmdd)}"]`)?.getAttribute('title');
+      expect(el.querySelector('app-vacations-dialog .dialog-subtitle')?.textContent).toContain('Dr. Navarro');
+      expect(title('08-10')).toBe('guardia AC');
+      expect(title('08-06')).toBe('guardia AP');
+    });
+
     it('Guardar manda las vacaciones del profesional, cierra la ficha y avisa del éxito', () => {
       const { fixture, el, notifications } = setup();
       openFirstCard(fixture, el);
@@ -1181,7 +1198,7 @@ describe('App', () => {
         expect.objectContaining({
           type: 'warning',
           message:
-            'Vacaciones de Dr. Garcia guardadas. 1 turno ya asignado coincide con las vacaciones; para cubrirlos, arrastre a otro profesional sobre cada día.',
+            'Vacaciones de Dr. Garcia guardadas. 1 turno ya asignado coincide con las vacaciones; para cubrirlos, regenere los cuadrantes o arrastre a otro profesional sobre cada día.',
         }),
       );
       expect(el.querySelector('app-doctor-card .vacation-conflict')).toBeTruthy();
@@ -1319,7 +1336,7 @@ describe('App', () => {
           expect.objectContaining({
             type: 'warning',
             message:
-              'Vacaciones actualizadas. 3 turnos ya asignados coinciden con las vacaciones; para cubrirlos, arrastre a otro profesional sobre cada día.',
+              'Vacaciones actualizadas. 3 turnos ya asignados coinciden con las vacaciones; para cubrirlos, regenere los cuadrantes o arrastre a otro profesional sobre cada día.',
           }),
         );
       });
