@@ -20,6 +20,7 @@ import { NotificationService } from '../core/services/notification.service';
             class="notification-close"
             (click)="notificationService.dismiss(notification.id)"
             aria-label="Cerrar notificación"
+            title="Cerrar"
           >
             &times;
           </button>
@@ -40,6 +41,8 @@ import { NotificationService } from '../core/services/notification.service';
       flex-direction: column;
       gap: 0.5rem;
       max-width: 380px;
+      max-height: calc(100vh - 2rem);
+      overflow-y: auto;
     }
 
     .notification {

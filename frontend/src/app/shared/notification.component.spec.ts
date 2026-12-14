@@ -66,4 +66,54 @@ describe('NotificationComponent', () => {
 
     expect(fixture.nativeElement.querySelector('.notification')).toBeFalsy();
   });
+
+  it('un aviso sigue visible tras 60 s', () => {
+    service.show('Aviso persistente', 'warning');
+    fixture.detectChanges();
+
+    vi.advanceTimersByTime(60_000);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.notification-warning')).toBeTruthy();
+  });
+
+  it('un aviso se cierra al pulsar el botón de cerrar', () => {
+    service.show('Aviso cerrable', 'warning');
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.notification-close').click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.notification-warning')).toBeFalsy();
+  });
+
+  it('no apila avisos con el mismo mensaje pero sí con mensajes distintos', () => {
+    service.show('Aviso repetido', 'warning');
+    service.show('Aviso repetido', 'warning');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.notification-warning').length).toBe(1);
+
+    service.show('Otro aviso', 'warning');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.notification-warning').length).toBe(2);
+  });
+
+  it('un error sigue visible tras 60 s y no se repite', () => {
+    service.show('Error persistente', 'error');
+    service.show('Error persistente', 'error');
+    fixture.detectChanges();
+
+    vi.advanceTimersByTime(60_000);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.notification-error').length).toBe(1);
+  });
+
+  it('un info repetido se muestra dos veces', () => {
+    service.show('Info repetida', 'info');
+    service.show('Info repetida', 'info');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.notification-info').length).toBe(2);
+  });
 });
