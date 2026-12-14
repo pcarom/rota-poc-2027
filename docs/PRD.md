@@ -181,6 +181,7 @@ Se trata de una **Prueba de Concepto (PoC)** — la autenticación, autorizació
 | CA-3.6.9 | **Dada** una celda de calendario, **entonces** muestra tres bloques: `AC` (guardia AC), `AP` (guardia AP) y `REFUERZO`, con cada refuerzo prefijado con `R:`; el refuerzo de un médico AC aparece con el sufijo `(AC)`. |
 | CA-3.6.10 | **Dado** un día con 2 refuerzos, **entonces** la celda muestra ambos en el bloque `REFUERZO`, cada uno con prefijo `R:`. Un festivo especial de sanidad se distingue con un estilo propio y una estrella, y su menú contextual indica que no se puede desmarcar. |
 | CA-3.6.11 | **Dada** la interfaz, **entonces** no hay selector de método de asignación; con un cuadrante cargado generado con un método retirado se muestra bajo el botón de generar «Generado con: Ruedas (retirado)» o «Generado con: Equilibrado (retirado)» (también si la respuesta no trae método), y con la rueda única no se muestra nada. |
+| CA-3.6.12 | **Dado** un aviso (notificación de advertencia, p. ej. los avisos de generación) o un error en pantalla, **cuando** pasa el tiempo sin que el usuario lo cierre, **entonces** sigue visible: sólo desaparece al pulsar su botón de cerrar (×). Un aviso o error con el mismo texto que otro del mismo tipo ya visible no se repite y, si se acumulan, la columna de notificaciones tiene scroll. Las notificaciones de éxito e información se cierran solas a los 5 s. |
 
 ---
 

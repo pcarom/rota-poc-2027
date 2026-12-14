@@ -16,18 +16,25 @@ export class NotificationService {
   readonly notifications = signal<Notification[]>([]);
 
   show(message: string, type: NotificationType = 'info'): void {
+    // Los avisos y los errores sólo se cierran con el botón de cerrar.
+    const persistent = type === 'warning' || type === 'error';
     const id = this.nextId++;
-    this.notifications.update((list) => [...list, { id, message, type }]);
+    this.notifications.update((list) =>
+      persistent && list.some((n) => n.type === type && n.message === message)
+        ? list
+        : [...list, { id, message, type }]
+    );
 
-    const duration = type === 'warning' ? this.autoDismissMs * 2 : this.autoDismissMs;
-    setTimeout(() => this.dismiss(id), duration);
+    if (!persistent) {
+      setTimeout(() => this.dismiss(id), this.autoDismissMs);
+    }
   }
 
   dismiss(id: number): void {
     this.notifications.update((list) => list.filter((n) => n.id !== id));
   }
 
-  /** For testing: override the auto-dismiss timeout duration. */
+  /** Para tests: cambia el tiempo de cierre automático. */
   setAutoDismissMs(ms: number): void {
     this.autoDismissMs = ms;
   }
