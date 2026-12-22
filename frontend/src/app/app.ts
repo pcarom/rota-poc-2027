@@ -172,17 +172,17 @@ export class App implements OnInit {
       month: 'long',
     });
   });
-  /** Guardia de su grupo que el médico soltado puede sustituir */
-  protected readonly pendingGuardia = computed<DoctorRef | null>(() => {
+  /** Guardias de su grupo que el médico soltado puede sustituir */
+  protected readonly pendingGuardias = computed<DoctorRef[]>(() => {
     const pending = this.pendingReplacement();
-    if (!pending) return null;
-    return this.sectionDoctors(this.activePoolTab(), pending).find(isOwnGuardia) ?? null;
+    if (!pending) return [];
+    return this.sectionDoctors(this.activePoolTab(), pending).filter(isOwnGuardia);
   });
-  /** Profesional AP que cubre la guardia AC del día; sólo en la pestaña AP */
-  protected readonly pendingAcCover = computed<DoctorRef | null>(() => {
+  /** Profesionales AP que cubren una guardia AC del día; sólo en la pestaña AP */
+  protected readonly pendingAcCovers = computed<DoctorRef[]>(() => {
     const pending = this.pendingReplacement();
-    if (!pending || this.activePoolTab() !== 'AP') return null;
-    return pending.apDoctors.find(isAcCover) ?? null;
+    if (!pending || this.activePoolTab() !== 'AP') return [];
+    return pending.apDoctors.filter(isAcCover);
   });
   /** Refuerzos del día de los dos grupos: el bloque de refuerzo es común */
   protected readonly pendingRefuerzos = computed<DayRefuerzo[]>(() => {

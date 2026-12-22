@@ -343,4 +343,39 @@ describe('DayCellComponent', () => {
       expect(fixture.nativeElement.querySelector('.absent-section')).toBeNull();
     });
   });
+
+  describe('horario de cada turno', () => {
+    const shift = { shift_start: '10:00', shift_end: '16:00', duration_hours: 6 };
+    const assignment: MergedDayAssignment = {
+      ...mockAssignment,
+      acDoctors: [{ doctor_id: 'doc-001', doctor_name: 'Dr. Garcia', role: 'guardia', ...shift }],
+      apDoctors: [
+        { doctor_id: 'doc-002', doctor_name: 'Dr. Lopez', role: 'guardia_ac', ...shift },
+        { doctor_id: 'doc-003', doctor_name: 'Dr. Soto', role: 'refuerzo', ...shift },
+      ],
+    };
+
+    function render(zoomable: boolean): HTMLElement {
+      fixture.componentRef.setInput('day', 15);
+      fixture.componentRef.setInput('assignment', assignment);
+      fixture.componentRef.setInput('zoomable', zoomable);
+      fixture.detectChanges();
+      return fixture.nativeElement;
+    }
+
+    it('lo lleva en el title sin perder los avisos', () => {
+      const titles = Array.from(render(true).querySelectorAll('.doctor-pill'), (pill) => pill.getAttribute('title'));
+      expect(titles).toEqual([
+        '10:00–16:00 · 6 h',
+        'Guardia AC cubierta por un profesional AP\n10:00–16:00 · 6 h',
+        '10:00–16:00 · 6 h',
+      ]);
+      expect(fixture.nativeElement.querySelector('.shift-time')).toBeNull();
+    });
+
+    it('en la vista de día lo muestra como texto', () => {
+      const times = Array.from(render(false).querySelectorAll('.shift-time'), (el) => el.textContent?.trim());
+      expect(times).toEqual(['10:00–16:00 · 6 h', '10:00–16:00 · 6 h', '10:00–16:00 · 6 h']);
+    });
+  });
 });

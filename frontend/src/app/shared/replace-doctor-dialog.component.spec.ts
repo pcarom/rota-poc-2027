@@ -12,7 +12,7 @@ describe('ReplaceDoctorDialogComponent', () => {
     fixture.componentRef.setInput('date', '15 de marzo');
     fixture.componentRef.setInput('doctorName', 'Dr. Navarro');
     fixture.componentRef.setInput('rotaType', 'AC');
-    fixture.componentRef.setInput('guardia', garcia);
+    fixture.componentRef.setInput('guardias', [garcia]);
     fixture.componentRef.setInput('refuerzos', [
       { doctor: lopez, rotaType: 'AP' },
       { doctor: ruiz, rotaType: 'AC' },
@@ -37,7 +37,7 @@ describe('ReplaceDoctorDialogComponent', () => {
 
   it('sin guardia sustituible no ofrece esa opción', () => {
     const fixture = createDialog();
-    fixture.componentRef.setInput('guardia', null);
+    fixture.componentRef.setInput('guardias', []);
     fixture.componentRef.setInput('refuerzos', []);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
@@ -50,7 +50,7 @@ describe('ReplaceDoctorDialogComponent', () => {
     const fixture = createDialog();
     const torres = { doctor_id: 'doc-012', doctor_name: 'Dr. Torres', role: 'guardia_ac' as const };
     fixture.componentRef.setInput('rotaType', 'AP');
-    fixture.componentRef.setInput('acCover', torres);
+    fixture.componentRef.setInput('acCovers', [torres]);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     const choices: unknown[] = [];
@@ -105,5 +105,23 @@ describe('ReplaceDoctorDialogComponent', () => {
     fixture.nativeElement.querySelector('.btn-cancel').click();
 
     expect(cancelled).toBe(1);
+  });
+
+  it('ofrece todas las guardias del día, cada una con su horario', () => {
+    const fixture = createDialog();
+    const shift = (start: string, end: string, hours: number) => ({ shift_start: start, shift_end: end, duration_hours: hours });
+    fixture.componentRef.setInput('guardias', [
+      { ...garcia, ...shift('09:00', '21:00', 12) },
+      { doctor_id: 'doc-004', doctor_name: 'Dr. Soto', role: 'guardia', ...shift('21:00', '09:00+1', 12) },
+    ]);
+    fixture.componentRef.setInput('refuerzos', [{ doctor: { ...lopez, ...shift('10:00', '16:00', 6) }, rotaType: 'AP' }]);
+    fixture.detectChanges();
+
+    expect(texts(fixture.nativeElement, 'button:not(.btn-cancel)')).toEqual([
+      'Sustituir a Dr. Garcia en la guardia AC (09:00–21:00 · 12 h)',
+      'Sustituir a Dr. Soto en la guardia AC (21:00–09:00+1 · 12 h)',
+      'Sustituir a Dr. Lopez en el refuerzo (10:00–16:00 · 6 h)',
+      'Añadir al refuerzo',
+    ]);
   });
 });

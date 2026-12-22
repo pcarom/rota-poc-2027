@@ -11,7 +11,18 @@ export interface DoctorRef {
   doctor_name: string;
   /** Ausente en respuestas antiguas: se trata como guardia */
   role?: ShiftRole;
+  /** Horario de su turno: un mismo día puede tener varios distintos */
+  shift_start?: string;
+  /** Con sufijo «+1» si acaba al día siguiente */
+  shift_end?: string;
+  duration_hours?: number;
 }
+
+/** «10:00–16:00 · 6 h»; cadena vacía si la respuesta no trae el horario */
+export const shiftScheduleText = (ref: DoctorRef): string =>
+  ref.shift_start && ref.shift_end && ref.duration_hours !== undefined
+    ? `${ref.shift_start}–${ref.shift_end} · ${ref.duration_hours} h`
+    : '';
 
 /** Guardia propia del grupo del cuadrante: ni refuerzo ni la guardia AC que cubre un AP (sin papel cuenta como guardia) */
 export const isOwnGuardia = (ref: DoctorRef): boolean => ref.role !== 'refuerzo' && ref.role !== 'guardia_ac';
