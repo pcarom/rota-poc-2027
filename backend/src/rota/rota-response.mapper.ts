@@ -80,15 +80,9 @@ export class RotaResponseMapper {
     return [...grouped.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([date, rows]) => {
-        // El horario del día es el de la guardia; un refuerzo AC lleva el suyo propio.
-        const first = rows.find((row) => row.role !== 'refuerzo') ?? rows[0];
-
         return {
           date: fromIsoDate(date),
-          dayType: first.dayType as DomainDayAssignment['dayType'],
-          shiftStart: formatClockTime(first.shiftStart),
-          shiftEnd: formatShiftEnd(first.shiftStart, first.shiftEnd),
-          durationHours: first.durationHours,
+          dayType: rows[0].dayType as DomainDayAssignment['dayType'],
           doctors: rows.map((assignment) => ({
             doctorId: assignment.doctorId,
             doctorName: doctorMap.get(assignment.doctorId)?.name ?? assignment.doctorId,
@@ -102,20 +96,24 @@ export class RotaResponseMapper {
   }
 
   private buildApiSchedule(assignments: RotaAssignmentEntity[], doctorMap: Map<string, DoctorInput>) {
-    return this.buildDomainSchedule(assignments, doctorMap).map((day) => ({
-      date: toIsoDate(day.date),
-      day_type: day.dayType,
-      shift_start: day.shiftStart,
-      shift_end: day.shiftEnd,
-      duration_hours: day.durationHours,
-      doctors: day.doctors.map((doctor) => ({
-        doctor_id: doctor.doctorId,
-        doctor_name: doctor.doctorName,
-        role: doctor.role ?? 'guardia',
-        duration_hours: doctor.durationHours ?? day.durationHours,
-        shift_start: doctor.shiftStart ?? day.shiftStart,
-        shift_end: doctor.shiftEnd ?? day.shiftEnd,
-      })),
-    }));
+    return this.buildDomainSchedule(assignments, doctorMap).map((day) => {
+      // El horario del día es el de su primera guardia o, si sólo hay refuerzos, el del primero.
+      const main = day.doctors.find((doctor) => doctor.role !== 'refuerzo') ?? day.doctors[0];
+      return {
+        date: toIsoDate(day.date),
+        day_type: day.dayType,
+        shift_start: main.shiftStart,
+        shift_end: main.shiftEnd,
+        duration_hours: main.durationHours,
+        doctors: day.doctors.map((doctor) => ({
+          doctor_id: doctor.doctorId,
+          doctor_name: doctor.doctorName,
+          role: doctor.role ?? 'guardia',
+          duration_hours: doctor.durationHours,
+          shift_start: doctor.shiftStart,
+          shift_end: doctor.shiftEnd,
+        })),
+      };
+    });
   }
 }

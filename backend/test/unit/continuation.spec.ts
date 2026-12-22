@@ -1,4 +1,4 @@
-import { DEFAULT_SHIFT_CONFIG } from '../../src/scheduling/shift-config';
+import { DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../../src/scheduling/shift-config';
 import {
   PreviousAssignment,
   PreviousPeriodRota,
@@ -17,7 +17,7 @@ const doctors = (...ids: string[]): DoctorInput[] => ids.map((id) => doctor(id))
 // Periodo 2023-2024, que termina el miércoles 31 de enero de 2024: 26 (vie) laborable, 27 sábado,
 // 28 domingo normal, 29 (lun) y 30 (mar) laborables y 31 (mié) festivo (marcado aquí a propósito
 // para que el último día del periodo vaya a la rueda de festivos).
-const previousDays = classifyPeriod(2023, new Set([new Date('2024-01-31')]), DEFAULT_SHIFT_CONFIG);
+const previousDays = classifyPeriod(2023, new Set([new Date('2024-01-31')]));
 
 const guardia = (date: string, doctorId: string): PreviousAssignment => ({
   date,
@@ -44,8 +44,9 @@ const build = (
   previous: PreviousPeriodRota,
   days: typeof previousDays,
   pool: DoctorInput[],
+  shiftConfig: ShiftConfig = DEFAULT_SHIFT_CONFIG,
 ) => {
-  const result = buildWheelContinuation(rotaType, previous, days, pool);
+  const result = buildWheelContinuation(rotaType, previous, days, pool, shiftConfig);
   if (!result) {
     throw new Error('se esperaba una continuación');
   }
@@ -104,7 +105,7 @@ describe('buildWheelContinuation', () => {
 
   it('sin profesionales en común con el orden anterior no hay nada que continuar', () => {
     const previous = previousRota(order, [guardia('2024-01-31', 'C')]);
-    expect(buildWheelContinuation('AC', previous, previousDays, doctors('X', 'Y'))).toBeUndefined();
+    expect(buildWheelContinuation('AC', previous, previousDays, doctors('X', 'Y'), DEFAULT_SHIFT_CONFIG)).toBeUndefined();
   });
 
   it('si era el último superviviente y no hay nuevos, apunta a 0', () => {
@@ -191,6 +192,35 @@ describe('buildWheelContinuation', () => {
     it('AP: sin huecos en la rueda de guardias AP, un final de periodo sin guardia AP no adelanta el puntero', () => {
       const previous = previousRota(order, [guardia('2024-01-29', 'A')]);
       expect(build('AP', previous, previousDays, order).guardia).toBe(1);
+    });
+  });
+
+  describe('varias guardias AC por día o ninguna (desde el periodo 2027-2028)', () => {
+    // Periodo 2027-2028: termina el lunes 31 de enero de 2028; 29 sábado y 30 domingo.
+    const days2027 = classifyPeriod(2027, new Set());
+    const configWith = (edit: (config: ShiftConfig) => void): ShiftConfig => {
+      const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
+      edit(config);
+      return config;
+    };
+    const lastOnSaturday = previousRota(order, [guardia('2028-01-28', 'A'), guardia('2028-01-29', 'B')]);
+
+    it('un día sin guardias AC configuradas no es un hueco', () => {
+      const noWeekdays = configWith((config) => {
+        config.sunday.ac = [];
+        config.weekday.ac = [];
+      });
+      expect(build('AC', lastOnSaturday, days2027, order, noWeekdays).guardia).toBe(2);
+      // Con la configuración por defecto, el domingo y el lunes sí serían huecos.
+      expect(build('AC', lastOnSaturday, days2027, order).guardia).toBe(4);
+    });
+
+    it('un día con varias guardias AC sin cubrir avanza la rueda una vez por plaza', () => {
+      const twoOnMonday = configWith((config) => {
+        config.sunday.ac = [];
+        config.weekday.ac = [{ start: '08:00', end: '14:00' }, { start: '14:00', end: '08:00' }];
+      });
+      expect(build('AC', lastOnSaturday, days2027, order, twoOnMonday).guardia).toBe(4);
     });
   });
 });

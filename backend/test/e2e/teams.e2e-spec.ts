@@ -1,6 +1,6 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
-import { DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../../src/scheduling/shift-config';
+import { DAY_CATEGORIES, DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../../src/scheduling/shift-config';
 import { AC_POOL_4, AP_POOL_17, HOLIDAY_API_RESPONSE, YEAR_2026 } from '../helpers/fixtures';
 import { createTestApp } from '../helpers/test-app';
 
@@ -333,7 +333,7 @@ describe('Equipos', () => {
   describe('configuración de horarios', () => {
     const customConfig = (): ShiftConfig => {
       const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
-      config.saturday.refuerzo = { start: '09:00', end: '15:00' };
+      config.saturday.refuerzos = [{ start: '09:00', end: '15:00' }];
       return config;
     };
     const putConfig = (teamId: number | string, payload: unknown) =>
@@ -375,7 +375,7 @@ describe('Equipos', () => {
       const payload = {
         ...config,
         extra: 1,
-        saturday: { ...config.saturday, extra: 1, refuerzo: { ...config.saturday.refuerzo, extra: 1 } },
+        saturday: { ...config.saturday, extra: 1, refuerzos: [{ ...config.saturday.refuerzos[0], extra: 1 }] },
       };
       const response = await putConfig(main.id, payload);
       expect(response.statusCode).toBe(200);
@@ -392,31 +392,76 @@ describe('Equipos', () => {
     it('rechaza una hora que no es en punto', async () => {
       const [main] = await listTeams();
       const config = customConfig();
-      config.saturday.refuerzo.start = '09:30';
+      config.saturday.refuerzos[0].start = '09:30';
       const response = await putConfig(main.id, config);
       expect(response.statusCode).toBe(400);
       expect(response.json().message).toEqual([expect.stringContaining('La hora de inicio debe ser una hora en punto con formato HH:00.')]);
       expectSpanishMessages(response.json().message);
     });
 
-    it('rechaza un número de refuerzos distinto de 1 o 2', async () => {
+    it('admite de 0 a 3 turnos de cada papel, con horarios distintos', async () => {
       const [main] = await listTeams();
       const config = customConfig();
-      config.friday.refuerzos = 3;
+      config.friday = {
+        ac: [{ start: '08:00', end: '14:00' }, { start: '14:00', end: '20:00' }, { start: '20:00', end: '08:00' }],
+        ap: [],
+        refuerzos: [{ start: '10:00', end: '14:00' }, { start: '15:00', end: '22:00' }],
+      };
       const response = await putConfig(main.id, config);
-      expect(response.statusCode).toBe(400);
-      expect(response.json().message).toEqual([expect.stringContaining('El número de refuerzos debe ser 1 o 2.')]);
-      expectSpanishMessages(response.json().message);
+      expect(response.statusCode).toBe(200);
+      expect((await listTeams())[0].shift_config).toEqual(config);
     });
 
-    it('un número de refuerzos que no es un número devuelve un solo mensaje', async () => {
+    it.each([
+      ['ac', 'Viernes: como máximo 3 guardias AC por día.'],
+      ['ap', 'Viernes: como máximo 3 guardias AP por día.'],
+      ['refuerzos', 'Viernes: como máximo 3 refuerzos por día.'],
+    ] as const)('rechaza más de 3 turnos por papel (%s)', async (role, message) => {
       const [main] = await listTeams();
       const config = customConfig();
-      (config.friday as unknown as { refuerzos: unknown }).refuerzos = 'x';
+      config.friday[role] = Array.from({ length: 4 }, () => ({ start: '10:00', end: '14:00' }));
       const response = await putConfig(main.id, config);
       expect(response.statusCode).toBe(400);
-      const messages = (response.json().message as string[]).filter((message) => message.includes('número de refuerzos'));
-      expect(messages).toHaveLength(1);
+      expect(response.json().message).toEqual([message]);
+    });
+
+    it('rechaza un equipo sin ningún turno, pero admite que un grupo no tenga guardias', async () => {
+      const [main] = await listTeams();
+      const config = structuredClone(DEFAULT_SHIFT_CONFIG) as ShiftConfig;
+      for (const category of DAY_CATEGORIES) {
+        config[category] = { ac: [], ap: [], refuerzos: [] };
+      }
+      const response = await putConfig(main.id, config);
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toBe('El equipo debe tener al menos un turno.');
+
+      config.sunday.ap = [{ start: '09:00', end: '09:00' }];
+      expect((await putConfig(main.id, config)).statusCode).toBe(200);
+    });
+
+    it.each([
+      ['una lista que no es una lista', { ac: 'x' }],
+      ['una lista ausente', { refuerzos: undefined }],
+      ['un número de refuerzos (forma antigua)', { refuerzos: 1 }],
+      ['un objeto en lugar de una lista', { ap: { start: '10:00', end: '14:00' } }],
+      ['elementos que no son objetos', { ac: [1, 'x', true] }],
+      ['un elemento nulo', { ac: [null] }],
+      ['un elemento que es una lista', { ap: [[]] }],
+      ['un elemento vacío', { refuerzos: [{}] }],
+    ])('rechaza con mensajes en español %s', async (_name, change) => {
+      const [main] = await listTeams();
+      const config = customConfig();
+      const response = await putConfig(main.id, { ...config, friday: { ...config.friday, ...change } });
+      expect(response.statusCode).toBe(400);
+      expectSpanishMessages(response.json().message);
+      expect((await listTeams())[0].shift_config).toEqual(DEFAULT_SHIFT_CONFIG);
+    });
+
+    it.each([['nula', null], ['de texto', 'x'], ['una lista', []]])('rechaza una categoría %s', async (_name, value) => {
+      const [main] = await listTeams();
+      const response = await putConfig(main.id, { ...customConfig(), friday: value });
+      expect(response.statusCode).toBe(400);
+      expectSpanishMessages(response.json().message);
     });
 
     it('rechaza una configuración a la que le falta una categoría', async () => {
@@ -431,17 +476,17 @@ describe('Equipos', () => {
       const [main] = await listTeams();
       const response = await putConfig(main.id, {});
       expect(response.statusCode).toBe(400);
-      expect(response.json().message).toHaveLength(6);
+      expect(response.json().message).toHaveLength(7);
       expectSpanishMessages(response.json().message);
     });
 
     it('rechaza un refuerzo que cruza la medianoche', async () => {
       const [main] = await listTeams();
       const config = customConfig();
-      config.saturday.refuerzo = { start: '20:00', end: '02:00' };
+      config.saturday.refuerzos.push({ start: '20:00', end: '02:00' });
       const response = await putConfig(main.id, config);
       expect(response.statusCode).toBe(400);
-      expect(response.json().message).toBe('El refuerzo de «Sábado» debe terminar después de empezar, el mismo día.');
+      expect(response.json().message).toBe('El refuerzo 2 de «Sábado» debe terminar después de empezar, el mismo día.');
       expect((await listTeams())[0].shift_config).toEqual(DEFAULT_SHIFT_CONFIG);
     });
 

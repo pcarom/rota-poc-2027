@@ -1,7 +1,8 @@
 /**
  * Festivos especiales de sanidad: se añaden siempre al calendario de festivos de cada
  * año, sean o no festivos oficiales, y se marcan como especiales. Cuentan como festivo
- * a todos los efectos (horario y duración) y llevan siempre dos refuerzos.
+ * a todos los efectos; desde el periodo 2027-2028 tienen además su propia categoría de
+ * horarios (`special_holiday`).
  */
 export const SANIDAD_SPECIAL_HOLIDAYS: ReadonlyArray<{ monthDay: string; name: string }> = [
   { monthDay: '01-01', name: 'Año Nuevo' },

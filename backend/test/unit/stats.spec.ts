@@ -11,17 +11,11 @@ describe('calculateStats', () => {
       {
         date: fromIsoDate('2026-01-05'),
         dayType: 'weekday',
-        durationHours: 17,
-        shiftStart: '15:00',
-        shiftEnd: '08:00+1',
-        doctors: [{ doctorId: 'ap-1', doctorName: 'Dr. Navarro' }],
+        doctors: [{ doctorId: 'ap-1', doctorName: 'Dr. Navarro', durationHours: 17, shiftStart: '15:00', shiftEnd: '08:00+1' }],
       },
       {
         date: fromIsoDate('2026-01-10'),
         dayType: 'holiday',
-        durationHours: 23,
-        shiftStart: '09:00',
-        shiftEnd: '08:00+1',
         doctors: [
           {
             doctorId: 'ap-1',
@@ -47,17 +41,11 @@ describe('calculateStats', () => {
       {
         date: fromIsoDate('2026-02-02'),
         dayType: 'weekday',
-        durationHours: 17,
-        shiftStart: '15:00',
-        shiftEnd: '08:00+1',
-        doctors: [{ doctorId: 'ac-1', doctorName: 'Dr. Garcia' }],
+        doctors: [{ doctorId: 'ac-1', doctorName: 'Dr. Garcia', durationHours: 17, shiftStart: '15:00', shiftEnd: '08:00+1' }],
       },
       {
         date: fromIsoDate('2026-02-05'),
         dayType: 'weekday',
-        durationHours: 17,
-        shiftStart: '15:00',
-        shiftEnd: '08:00+1',
         doctors: [
           {
             doctorId: 'ac-1',
@@ -72,9 +60,6 @@ describe('calculateStats', () => {
       {
         date: fromIsoDate('2026-02-07'),
         dayType: 'saturday',
-        durationHours: 18,
-        shiftStart: '15:00',
-        shiftEnd: '09:00+1',
         doctors: [
           {
             doctorId: 'ac-1',
@@ -100,19 +85,13 @@ describe('calculateStats', () => {
       {
         date: fromIsoDate('2026-03-02'),
         dayType: 'weekday',
-        durationHours: 17,
-        shiftStart: '15:00',
-        shiftEnd: '08:00+1',
-        doctors: [{ doctorId: 'ap-1', doctorName: 'Dr. Navarro' }],
+        doctors: [{ doctorId: 'ap-1', doctorName: 'Dr. Navarro', durationHours: 17, shiftStart: '15:00', shiftEnd: '08:00+1' }],
       },
       {
         date: fromIsoDate('2026-03-03'),
         dayType: 'weekday',
-        durationHours: 17,
-        shiftStart: '15:00',
-        shiftEnd: '08:00+1',
         doctors: [
-          { doctorId: 'ac-1', doctorName: 'Dr. Garcia' },
+          { doctorId: 'ac-1', doctorName: 'Dr. Garcia', durationHours: 17, shiftStart: '15:00', shiftEnd: '08:00+1' },
           {
             doctorId: 'ap-1',
             doctorName: 'Dr. Navarro',

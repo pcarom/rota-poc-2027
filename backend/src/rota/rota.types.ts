@@ -21,8 +21,7 @@ export interface DoctorRef {
   doctor_name: string;
   role: ShiftRole;
   // Horas e inicio/fin reales de esta asignación (mismo formato que los del día:
-  // formatClockTime/formatShiftEnd, p. ej. "15:00", "08:00+1"). En una guardia coincide
-  // con el horario del día; en un refuerzo es el suyo propio.
+  // formatClockTime/formatShiftEnd, p. ej. "15:00", "08:00+1").
   duration_hours: number;
   shift_start: string;
   shift_end: string;
@@ -39,6 +38,8 @@ export interface DayInfo {
 export interface DayAssignment {
   date: string;
   day_type: DayType;
+  // Horario de la primera guardia del día (o del primer refuerzo si no hay guardias); con
+  // varias, el de cada una va en `doctors`.
   shift_start: string;
   shift_end: string;
   duration_hours: number;
