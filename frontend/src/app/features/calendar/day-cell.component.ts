@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { CdkDropList, CdkDragDrop } from '@angular/cdk/drag-drop';
-import { MergedDayAssignment, DoctorRef, isAcCover, isOwnGuardia } from '../../core/models/rota.model';
+import { MergedDayAssignment, DoctorRef, isAcCover, isOwnGuardia, shiftScheduleText } from '../../core/models/rota.model';
 import { Doctor } from '../../core/models/doctor.model';
 
 export interface ReplacementEvent {
@@ -66,9 +66,12 @@ export interface DayContextMenuEvent {
                 <span
                   class="doctor-pill clickable"
                   [class.conflict]="isAbsent(guardia.doctor.doctor_id)"
-                  [attr.title]="isAbsent(guardia.doctor.doctor_id) ? vacationConflictTitle : (guardia.coveredByAp ? apCoverTitle : null)"
+                  [attr.title]="pillTitle(guardia.doctor, guardia.coveredByAp ? apCoverTitle : null)"
                   (click)="onDoctorClick($event, guardia.doctor)"
                 >{{ guardia.doctor.doctor_name }}@if (guardia.coveredByAp) { (AP)}</span>
+                @if (!zoomable() && schedule(guardia.doctor); as time) {
+                  <span class="shift-time">{{ time }}</span>
+                }
               }
             </div>
           }
@@ -79,9 +82,12 @@ export interface DayContextMenuEvent {
                 <span
                   class="doctor-pill clickable"
                   [class.conflict]="isAbsent(doc.doctor_id)"
-                  [attr.title]="isAbsent(doc.doctor_id) ? vacationConflictTitle : null"
+                  [attr.title]="pillTitle(doc)"
                   (click)="onDoctorClick($event, doc)"
                 >{{ doc.doctor_name }}</span>
+                @if (!zoomable() && schedule(doc); as time) {
+                  <span class="shift-time">{{ time }}</span>
+                }
               }
             </div>
           }
@@ -94,9 +100,12 @@ export interface DayContextMenuEvent {
                   [class.refuerzo-ac]="ref.fromAc"
                   [class.refuerzo-ap]="!ref.fromAc"
                   [class.conflict]="isAbsent(ref.doctor.doctor_id)"
-                  [attr.title]="isAbsent(ref.doctor.doctor_id) ? vacationConflictTitle : (ref.fromAc ? 'Refuerzo de un profesional AC para completar sus horas del mes' : null)"
+                  [attr.title]="pillTitle(ref.doctor, ref.fromAc ? acRefuerzoTitle : null)"
                   (click)="onDoctorClick($event, ref.doctor)"
                 >{{ ref.doctor.doctor_name }}@if (ref.fromAc) { (AC)}</span>
+                @if (!zoomable() && schedule(ref.doctor); as time) {
+                  <span class="shift-time">{{ time }}</span>
+                }
               }
             </div>
           }
@@ -269,6 +278,13 @@ export interface DayContextMenuEvent {
       color: #1b5e20;
     }
 
+    .shift-time {
+      font-size: 0.6rem;
+      line-height: 1.2;
+      padding-left: 5px;
+      color: #555;
+    }
+
     .refuerzo-section {
       background: #fff3e0;
     }
@@ -367,6 +383,8 @@ export class DayCellComponent {
 
   protected readonly vacationConflictTitle = 'De vacaciones este día';
   protected readonly apCoverTitle = 'Guardia AC cubierta por un profesional AP';
+  protected readonly acRefuerzoTitle = 'Refuerzo de un profesional AC para completar sus horas del mes';
+  protected readonly schedule = shiftScheduleText;
 
   readonly doctorDropped = output<ReplacementEvent>();
   readonly doctorClicked = output<{ doctor_id: string; doctor_name: string }>();
@@ -420,6 +438,12 @@ export class DayCellComponent {
 
   protected isAbsent(doctorId: string): boolean {
     return this.absentIds().has(doctorId);
+  }
+
+  /** Aviso de la píldora (el conflicto prevalece) y, debajo, el horario del turno */
+  protected pillTitle(ref: DoctorRef, note: string | null = null): string | null {
+    const warning = this.isAbsent(ref.doctor_id) ? this.vacationConflictTitle : note;
+    return [warning, shiftScheduleText(ref)].filter(Boolean).join('\n') || null;
   }
 
   readonly effectiveDayType = computed<string>(() => {

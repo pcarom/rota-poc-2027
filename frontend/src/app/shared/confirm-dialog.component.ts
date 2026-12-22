@@ -136,8 +136,10 @@ export class ConfirmDialogComponent implements AfterViewInit {
     this.cancelled.emit();
   }
 
-  @HostListener('document:keydown.enter')
-  onEnterKey(): void {
+  @HostListener('document:keydown.enter', ['$event'])
+  onEnterKey(event: Event): void {
+    // Sobre un botón, Intro ya lo pulsa: sin esto, con el foco en «Cancelar» también confirmaría.
+    if (event.target instanceof HTMLButtonElement) return;
     this.confirmed.emit();
   }
 

@@ -892,6 +892,24 @@ describe('App', () => {
       httpTesting.expectNone('/api/v1/rota/2026/AC/replace');
     });
 
+    it('con dos guardias de su grupo ofrece las dos y sustituye la elegida', () => {
+      const { fixture, app } = setup();
+      const second = { doctor_id: 'doc-003', doctor_name: 'Dr. Soto', role: 'guardia' as const };
+      app.onDoctorDropped(drop([garcia, second]));
+      fixture.detectChanges();
+
+      expect(optionTexts(fixture)).toEqual([
+        'Sustituir a Dr. Garcia en la guardia AC',
+        'Sustituir a Dr. Soto en la guardia AC',
+        'Añadir al refuerzo',
+      ]);
+      (fixture.nativeElement.querySelectorAll('[data-testid="replace-guardia-option"]')[1] as HTMLElement).click();
+
+      const req = httpTesting.expectOne('/api/v1/rota/2026/AC/replace?team_id=1');
+      expect(req.request.body.old_doctor_id).toBe('doc-003');
+      req.flush(mockAcRotaResponse);
+    });
+
     it('onAddDoctorToDay lanza el POST y aplica la rota devuelta', () => {
       const { fixture, app } = setup();
       app.onDoctorDropped(drop([garcia]));
@@ -1230,10 +1248,12 @@ describe('App', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('.dialog-title').textContent).toBe('Horarios de Equipo principal');
 
-      const end: HTMLSelectElement = fixture.nativeElement.querySelector(
-        'tr[data-category="saturday"] select[data-field="refuerzo-end"]',
-      );
-      end.value = '15:00';
+      (fixture.nativeElement.querySelector(
+        'app-shift-timeline-day[data-category="saturday"] .bar.refuerzos',
+      ) as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const end: HTMLSelectElement = fixture.nativeElement.querySelector('.inspector select[data-field="end"]');
+      end.value = '15';
       end.dispatchEvent(new Event('change'));
       fixture.detectChanges();
       (fixture.nativeElement.querySelector('.btn-submit') as HTMLButtonElement).click();
@@ -1241,12 +1261,24 @@ describe('App', () => {
       const req = httpTesting.expectOne('/api/v1/teams/1/shift-config');
       expect(req.request.method).toBe('PUT');
       const config = req.request.body;
-      expect(config.saturday.refuerzo.end).toBe('15:00');
+      expect(config.saturday.refuerzos[0].end).toBe('15:00');
       req.flush({ id: 1, name: 'Equipo principal', doctors: mockDoctors, shift_config: config });
       fixture.detectChanges();
 
       expect(fixture.nativeElement.querySelector('.dialog-title')).toBeFalsy();
       expect(notifications.notifications().at(-1)?.message).toBe('Horarios guardados.');
+    });
+
+    it('ofrece importar los horarios de los demás equipos, no del activo', () => {
+      const { fixture } = setup();
+      (fixture.nativeElement.querySelector('.btn-shifts-team') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('.btn-import') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      expect(
+        Array.from(fixture.nativeElement.querySelectorAll('.import-team'), (b) => (b as HTMLElement).textContent?.trim()),
+      ).toEqual(['Urgencias Norte']);
     });
 
     it('muestra en el diálogo el error del servidor al guardar los horarios', () => {
@@ -1260,7 +1292,7 @@ describe('App', () => {
         .flush({ message: 'Falta la configuración de Sábado.' }, { status: 400, statusText: 'Bad Request' });
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.querySelector('.field-error').textContent.trim()).toBe(
+      expect(fixture.nativeElement.querySelector('.server-error').textContent.trim()).toBe(
         'No se han podido guardar los horarios: Falta la configuración de Sábado.',
       );
       expect(fixture.nativeElement.querySelector('.dialog-title')).toBeTruthy();

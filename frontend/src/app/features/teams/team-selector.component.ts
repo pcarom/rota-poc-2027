@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { TeamsService } from '../../core/services/teams.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { extractErrorMessage } from '../../core/http-error';
@@ -37,7 +37,7 @@ type NameDialog = { mode: 'create' } | { mode: 'rename'; teamId: number; name: s
         <button type="button" class="btn-team btn-rename-team" [disabled]="disabled() || !selected()" (click)="openRename()">
           Renombrar
         </button>
-        <button type="button" class="btn-team btn-shifts-team" [disabled]="disabled() || !selected()" (click)="shiftsDialog.set(true)">
+        <button #shiftsButton type="button" class="btn-team btn-shifts-team" [disabled]="disabled() || !selected()" (click)="shiftsDialog.set(true)">
           Horarios
         </button>
         <button
@@ -69,6 +69,7 @@ type NameDialog = { mode: 'create' } | { mode: 'rename'; teamId: number; name: s
       <app-shift-config-dialog
         [title]="'Horarios de ' + team.name"
         [config]="team.shift_config"
+        [otherTeams]="otherTeams()"
         [error]="shiftsError()"
         [saving]="saving()"
         (saved)="onShiftsSaved(team.id, $event)"
@@ -165,11 +166,15 @@ export class TeamSelectorComponent {
   protected readonly nameDialog = signal<NameDialog | null>(null);
   protected readonly nameError = signal('');
   protected readonly shiftsDialog = signal(false);
+  private readonly shiftsButton = viewChild.required<ElementRef<HTMLButtonElement>>('shiftsButton');
   protected readonly shiftsError = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly confirmDelete = signal(false);
 
   protected readonly selected = computed(() => this.teamsService.selectedTeam());
+  protected readonly otherTeams = computed(() =>
+    this.teamsService.teams().filter((team) => team.id !== this.teamsService.selectedTeamId()),
+  );
   protected readonly canDelete = computed(() => this.teamsService.teams().length > 1);
   protected readonly deleteMessage = computed(
     () =>
@@ -221,6 +226,7 @@ export class TeamSelectorComponent {
   closeShiftsDialog(): void {
     this.shiftsDialog.set(false);
     this.shiftsError.set(null);
+    this.shiftsButton().nativeElement.focus();
   }
 
   onShiftsSaved(teamId: number, config: ShiftConfig): void {

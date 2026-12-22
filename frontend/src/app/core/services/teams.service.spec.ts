@@ -86,7 +86,7 @@ describe('TeamsService', () => {
   it('guarda los horarios con PUT y actualiza el equipo en la lista', () => {
     load();
     const config = defaultShiftConfig();
-    config.saturday.refuerzo = { start: '09:00', end: '15:00' };
+    config.saturday.refuerzos = [{ start: '09:00', end: '15:00' }];
 
     service.updateShiftConfig(2, config).subscribe();
     const req = httpTesting.expectOne('/api/v1/teams/2/shift-config');
@@ -94,7 +94,7 @@ describe('TeamsService', () => {
     expect(req.request.body).toEqual(config);
     req.flush({ id: 2, name: 'Urgencias Norte', doctors: [], shift_config: config });
 
-    expect(service.teams().find((team) => team.id === 2)?.shift_config.saturday.refuerzo.end).toBe('15:00');
-    expect(service.teams().find((team) => team.id === 1)?.shift_config.saturday.refuerzo.end).toBe('22:00');
+    expect(service.teams().find((team) => team.id === 2)?.shift_config.saturday.refuerzos[0].end).toBe('15:00');
+    expect(service.teams().find((team) => team.id === 1)?.shift_config.saturday.refuerzos[0].end).toBe('22:00');
   });
 });

@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { DoctorRef } from '../core/models/rota.model';
+import { DoctorRef, shiftScheduleText } from '../core/models/rota.model';
 import { RotaType } from '../core/models/doctor.model';
 
 export interface ReplaceDoctorChoice {
@@ -24,26 +24,26 @@ export interface DayRefuerzo {
         <p class="dialog-title">Asignar a {{ doctorName() }} el {{ date() }}</p>
         <p class="dialog-subtitle">Elija cómo desea asignarlo</p>
         <div class="doctor-buttons">
-          @if (guardia(); as doc) {
+          @for (doc of guardias(); track doc.doctor_id) {
             <button
               class="btn-doctor"
               data-testid="replace-guardia-option"
               (click)="choose(doc, rotaType())"
-            >Sustituir a {{ doc.doctor_name }} en la guardia {{ rotaType() }}</button>
+            >Sustituir a {{ doc.doctor_name }} en la guardia {{ rotaType() }}{{ schedule(doc) }}</button>
           }
-          @if (acCover(); as cover) {
+          @for (cover of acCovers(); track cover.doctor_id) {
             <button
               class="btn-doctor"
               data-testid="replace-ac-cover-option"
               (click)="choose(cover, 'AP')"
-            >Sustituir a {{ cover.doctor_name }} en la guardia AC</button>
+            >Sustituir a {{ cover.doctor_name }} en la guardia AC{{ schedule(cover) }}</button>
           }
           @for (ref of refuerzos(); track ref.doctor.doctor_id) {
             <button
               class="btn-doctor"
               data-testid="replace-refuerzo-option"
               (click)="choose(ref.doctor, ref.rotaType)"
-            >Sustituir a {{ ref.doctor.doctor_name }}{{ ref.rotaType === 'AC' ? ' (AC)' : '' }} en el refuerzo</button>
+            >Sustituir a {{ ref.doctor.doctor_name }}{{ ref.rotaType === 'AC' ? ' (AC)' : '' }} en el refuerzo{{ schedule(ref.doctor) }}</button>
           }
           <button class="btn-add" data-testid="add-doctor-option" (click)="added.emit()">Añadir al refuerzo</button>
         </div>
@@ -68,8 +68,10 @@ export interface DayRefuerzo {
       background: white;
       padding: 1.5rem;
       border-radius: 8px;
-      max-width: 380px;
+      max-width: 460px;
       width: 90%;
+      max-height: 90vh;
+      overflow-y: auto;
       box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
     }
 
@@ -156,16 +158,22 @@ export class ReplaceDoctorDialogComponent {
   readonly doctorName = input.required<string>();
   /** Grupo del médico arrastrado: su guardia es la única que puede sustituir */
   readonly rotaType = input.required<RotaType>();
-  /** Guardia de su grupo ese día; null si no hay ninguna que sustituir */
-  readonly guardia = input<DoctorRef | null>(null);
-  /** Profesional AP que cubre la guardia AC ese día; null si no hay cobertura */
-  readonly acCover = input<DoctorRef | null>(null);
+  /** Guardias de su grupo ese día */
+  readonly guardias = input<DoctorRef[]>([]);
+  /** Profesionales AP que cubren una guardia AC ese día */
+  readonly acCovers = input<DoctorRef[]>([]);
   /** Todos los refuerzos del día, de AP y de AC */
   readonly refuerzos = input<DayRefuerzo[]>([]);
 
   readonly selected = output<ReplaceDoctorChoice>();
   readonly added = output<void>();
   readonly cancelled = output<void>();
+
+  /** Horario entre paréntesis para distinguir turnos del mismo papel */
+  protected schedule(ref: DoctorRef): string {
+    const text = shiftScheduleText(ref);
+    return text ? ` (${text})` : '';
+  }
 
   protected choose(doctor: DoctorRef, rotaType: RotaType): void {
     this.selected.emit({ doctor_id: doctor.doctor_id, doctor_name: doctor.doctor_name, rota_type: rotaType });
