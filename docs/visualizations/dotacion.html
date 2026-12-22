@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dotación de guardias</title>
+<meta name="claude:search" content="Calculadora de dotación de guardias: cambia el número de profesionales AC y AP, las horas y los refuerzos por tipo de día y muestra las horas de cada uno al mes y al año. Incluye un apartado con las horas mensuales y anuales de PAS Aaiun y PAS Alicante Sur con 3 profesionales de guardia, con y sin refuerzo.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -158,6 +159,17 @@ summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
 footer p { max-width: none; }
 
+/* Apartado de posibilidades PAS */
+#posibilidades-pas { scroll-margin-top: 16px; }
+#posibilidades-pas h3 { margin-bottom: 8px; }
+#posibilidades-pas .block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#posibilidades-pas .sum tr.tot td { font-weight: 700; border-top: 2px solid var(--ink); }
+#posibilidades-pas .sum tr.grp th { text-align: center; border-bottom: 1px solid var(--line); }
+#posibilidades-pas .sum tr.sec td { text-align: left; font-weight: 700; background: var(--surface-2); }
+#posibilidades-pas .sum small { display: block; font-size: 0.78rem; font-weight: 400; color: var(--muted); }
+#posibilidades-pas .sum td.low small { color: var(--bad); font-weight: 700; }
+#posibilidades-pas ul { margin: 0; padding-left: 20px; max-width: 80ch; }
+
 @media (max-width: 900px) {
   .grid2 { grid-template-columns: minmax(0, 1fr); }
 }
@@ -177,6 +189,7 @@ footer p { max-width: none; }
     <h1>Dotación de guardias</h1>
     <p class="lede">¿Cuántos profesionales <b>AC</b> hacen falta? Cambie el número de AC y AP, las horas y los refuerzos de cada tipo de día, y vea cuántas horas hace cada AC al mes (mínimo 135 h) y cada AP al periodo (objetivo 425 h). Cada cifra sale de simular el periodo entero (del 1 de febrero al 31 de enero) con la misma lógica que el generador de cuadrantes.</p>
     <p class="crosslink">Cómo se reparten los turnos: <a href="ruedas.html">Ruedas de guardia</a></p>
+    <p class="crosslink">Para los responsables de guardias: <a href="#posibilidades-pas">PAS Aaiun y PAS Alicante Sur, horas con dos posibilidades</a></p>
   </header>
 
   <section class="card" aria-labelledby="in-title">
@@ -263,8 +276,75 @@ footer p { max-width: none; }
     </details>
   </section>
 
+  <section class="card" id="posibilidades-pas" aria-labelledby="pas-title">
+    <div class="card-head">
+      <p class="eyebrow">PAS Aaiun y PAS Alicante Sur · periodo 2027-2028</p>
+      <h2 id="pas-title">Horas de cada equipo con dos posibilidades</h2>
+      <p class="note">Este apartado es independiente de los controles de la calculadora: sus cifras son fijas, calculadas con el generador de cuadrantes para el periodo del 1 de febrero de 2027 al 31 de enero de 2028.</p>
+    </div>
+    <ul>
+      <li><b>Posibilidad 1, «3 de guardia»:</b> 1 AC y 2 AP cada día, sin refuerzo.</li>
+      <li><b>Posibilidad 2, «3 de guardia + 1 refuerzo»:</b> lo mismo más 1 refuerzo diario. De lunes a viernes, de 15:00 a 22:00 (7 h) en los dos centros. Sábados, domingos y festivos, de 9:00 a 21:00 (12 h) en Aaiun y de 8:00 a 15:00 (7 h) en Alicante Sur.</li>
+      <li><b>Guardias:</b> de lunes a viernes, de 15:00 a 8:00 (17 h). Sábados, domingos y festivos, de 8:00 a 8:00 (24 h).</li>
+      <li id="pas-plantilla"></li>
+    </ul>
+
+    <div class="block">
+      <h3>Comparativa anual</h3>
+      <p class="reading" id="pas-resumen"></p>
+      <div class="sum-wrap" tabindex="0" role="region" aria-label="Comparativa anual"><table class="sum" id="pas-comp" style="min-width:860px"></table></div>
+      <p class="hint" id="pas-comp-nota"></p>
+    </div>
+
+    <div class="row">
+      <div class="field"><span class="lbl" id="pas-l-centro">Centro</span>
+        <div class="seg" role="group" aria-labelledby="pas-l-centro" id="pas-centro"></div></div>
+      <div class="field"><span class="lbl" id="pas-l-pos">Posibilidad</span>
+        <div class="seg" role="group" aria-labelledby="pas-l-pos" id="pas-pos"></div></div>
+    </div>
+    <p class="reading" id="pas-sel" aria-live="polite"></p>
+
+    <div class="block">
+      <h3>De dónde salen las horas del año</h3>
+      <p class="note" id="pas-dias"></p>
+      <div class="sum-wrap" tabindex="0" role="region" aria-label="Días, plazas y horas"><table class="sum" id="pas-origen" style="min-width:560px"></table></div>
+      <p class="note">Ese total se reparte así entre AC y AP:</p>
+      <div class="sum-wrap" tabindex="0" role="region" aria-label="Reparto entre AC y AP"><table class="sum" id="pas-reparto" style="min-width:520px"></table></div>
+      <p id="pas-ac-nota"></p>
+    </div>
+
+    <div class="block">
+      <h3>Mes a mes</h3>
+      <p class="note">Horas de todo el equipo, apiladas de abajo arriba en el orden de la leyenda. Los refuerzos van rayados.</p>
+      <div>
+        <div class="legend" id="pas-lg"></div>
+        <div class="chart" id="pas-chart"></div>
+      </div>
+      <div class="sum-wrap" tabindex="0" role="region" aria-label="Horas mes a mes"><table class="sum" id="pas-meses" style="min-width:920px"></table></div>
+      <p class="hint" id="pas-meses-nota"></p>
+    </div>
+
+    <details>
+      <summary>Por profesional</summary>
+      <p class="note" style="margin:8px 0">Guardias, refuerzos y horas de cada profesional en el año y horas de cada mes.</p>
+      <div class="sum-wrap" tabindex="0" role="region" aria-label="Horas por profesional"><table class="sum" id="pas-prof" style="min-width:1000px"></table></div>
+    </details>
+
+    <div class="block">
+      <h3>Supuestos</h3>
+      <ul>
+        <li>Cada día están de guardia 1 AC y 2 AP.</li>
+        <li>Los festivos tienen el horario del domingo.</li>
+        <li>Hay un solo refuerzo también en los festivos especiales y en los festivos consecutivos.</li>
+        <li>Sin vacaciones.</li>
+        <li>Se cuentan los festivos nacionales y autonómicos, no los locales.</li>
+      </ul>
+      <div class="alert" style="border-color:var(--warn);background:var(--warn-soft)"><b style="color:var(--warn)">Por confirmar.</b> Si en Alicante Sur el refuerzo de fin de semana y festivo fuera de 12 h, el equipo sumaría 24.134 h y la media por AP sería de 708 h.</div>
+    </div>
+  </section>
+
   <footer>
-    <p><b>Supuestos.</b> Los resultados son los del algoritmo, no una media aproximada: la página repite la lógica del backend (<code>assignSingleWheel</code> en <code>single-wheel.ts</code>, <code>refuerzosForDay</code> y <code>planAcRefuerzos</code> en <code>assignment.service.ts</code>, <code>dayCategory</code> en <code>shift-config.ts</code>) sobre el periodo completo. Con vacaciones, repite también la restricción dura y el modo hueco de la guardia AC (<code>vacationGuardiaGap</code>) y la cobertura AP; los bloques de vacaciones son los del supuesto indicado junto a las entradas, no los de un cuadrante real. Simula un periodo sin cuadrante previo: no hay continuación del periodo anterior ni deudas heredadas. Los refuerzos que hacen los AC para llegar al mínimo mensual se reservan antes de repartir los de AP, igual que en la aplicación. Los profesionales son anónimos («AC 1», «AP 1»…) y el orden de la lista es el de numeración. Con los periodos 2026-2027 y 2027-2028 los festivos son los de Alicante (Comunitat Valenciana) más los festivos especiales de sanidad (los de enero son los de enero del año siguiente); el desplegable de arriba los lista. Con la configuración del periodo 2026-2027 todos sus días (también los de enero de 2027) usan las horas del horario histórico; desde el periodo 2027-2028 las fija la configuración de cada equipo.</p>
+    <p><b>Supuestos de la calculadora.</b> Los resultados son los del algoritmo, no una media aproximada: la página repite la lógica del backend (<code>assignSingleWheel</code> en <code>single-wheel.ts</code>, <code>refuerzosForDay</code> y <code>planAcRefuerzos</code> en <code>assignment.service.ts</code>, <code>dayCategory</code> en <code>shift-config.ts</code>) sobre el periodo completo. Con vacaciones, repite también la restricción dura y el modo hueco de la guardia AC (<code>vacationGuardiaGap</code>) y la cobertura AP; los bloques de vacaciones son los del supuesto indicado junto a las entradas, no los de un cuadrante real. Simula un periodo sin cuadrante previo: no hay continuación del periodo anterior ni deudas heredadas. Los refuerzos que hacen los AC para llegar al mínimo mensual se reservan antes de repartir los de AP, igual que en la aplicación. Los profesionales son anónimos («AC 1», «AP 1»…) y el orden de la lista es el de numeración. Con los periodos 2026-2027 y 2027-2028 los festivos son los de Alicante (Comunitat Valenciana) más los festivos especiales de sanidad (los de enero son los de enero del año siguiente); el desplegable de arriba los lista. Con la configuración del periodo 2026-2027 todos sus días (también los de enero de 2027) usan las horas del horario histórico; desde el periodo 2027-2028 las fija la configuración de cada equipo.</p>
     <p>Si cambian <code>single-wheel.ts</code> o las reglas de refuerzo en el backend, hay que actualizar también esta copia (bloque «Motor»).</p>
   </footer>
 </div>
@@ -869,4 +949,174 @@ buildStaticControls();
 wire();
 syncControls();
 recompute();
+</script>
+
+<script>
+// ===== Apartado PAS: datos fijos (generados con el motor de la aplicación); no usa la calculadora =====
+const POSIBILIDADES = {"dias":[{"lv":20,"sab":4,"dom":4,"fes":0},{"lv":20,"sab":4,"dom":4,"fes":3},{"lv":22,"sab":4,"dom":4,"fes":0},{"lv":21,"sab":4,"dom":4,"fes":2},{"lv":22,"sab":4,"dom":4,"fes":0},{"lv":22,"sab":5,"dom":4,"fes":0},{"lv":22,"sab":4,"dom":4,"fes":1},{"lv":22,"sab":4,"dom":4,"fes":0},{"lv":20,"sab":4,"dom":4,"fes":3},{"lv":21,"sab":4,"dom":4,"fes":1},{"lv":19,"sab":3,"dom":3,"fes":6},{"lv":20,"sab":4,"dom":4,"fes":3}],"casos":{"aaiun-guardia":{"ac":{"g":[532,604,566,597,566,590,590,566,604,573,611,604],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"prof":[{"g":[133,157,150,133,150,157,133,150,157,133,157,150],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":92,"nr":0},{"g":[133,157,133,157,150,133,157,150,140,157,157,133],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":91,"nr":0},{"g":[133,157,133,157,133,150,150,133,150,150,147,157],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":91,"nr":0},{"g":[133,133,150,150,133,150,150,133,157,133,150,164],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":91,"nr":0}]},"ap":{"g":[1064,1208,1132,1194,1132,1180,1180,1132,1208,1146,1222,1208],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"prof":[{"g":[41,48,41,34,51,34,34,48,65,34,34,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,48,48,34,51,34,34,41,72,34,34,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,41,48,41,34,51,34,34,72,41,34,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,34,48,48,34,51,34,34,65,48,41,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,58,24,48,41,51,34,34,58,48,48,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,58,17,48,48,51,34,34,34,72,48,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,51,34,24,48,58,34,34,34,65,48,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,51,34,17,48,65,34,34,34,51,48,48],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,51,34,34,24,72,34,34,34,51,41,48],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,51,34,34,17,72,41,34,34,51,34,48],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[41,34,51,34,34,24,72,34,34,51,34,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[48,41,51,34,34,17,72,41,34,34,51,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[48,48,51,34,34,34,48,48,34,34,51,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[48,48,51,34,34,34,41,48,41,34,51,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[41,48,58,34,34,34,34,48,48,34,51,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,48,65,34,34,34,51,24,48,41,51,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,41,48,58,34,34,51,17,48,48,51,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,34,48,65,34,34,51,34,24,48,65,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,34,41,72,34,34,51,34,17,48,72,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,34,34,72,41,34,34,51,34,24,48,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,34,34,65,48,34,34,51,41,17,48,65],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,34,34,58,48,41,34,51,41,34,24,72],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,34,34,51,48,48,34,51,34,34,24,72],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[34,34,34,51,41,48,41,51,34,34,41,48],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[41,34,34,34,51,48,48,51,34,34,34,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[48,41,34,34,51,41,48,41,51,34,34,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":26,"nr":0},{"g":[48,48,34,34,51,34,48,48,51,34,41,51],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":27,"nr":0},{"g":[48,48,34,34,51,34,41,48,58,34,41,51],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":27,"nr":0}]}},"aaiun-refuerzo":{"ac":{"g":[532,604,566,597,566,590,590,566,604,573,611,604],"r":[28,7,19,7,14,12,7,14,0,14,0,7],"prof":[{"g":[133,157,150,133,150,157,133,150,157,133,157,150],"r":[7,0,0,7,0,0,7,0,0,7,0,0],"ng":92,"nr":4},{"g":[133,157,133,157,150,133,157,150,140,157,157,133],"r":[7,0,7,0,0,12,0,0,0,0,0,7],"ng":91,"nr":4},{"g":[133,157,133,157,133,150,150,133,150,150,147,157],"r":[7,0,12,0,7,0,0,7,0,0,0,0],"ng":91,"nr":4},{"g":[133,133,150,150,133,150,150,133,157,133,150,164],"r":[7,7,0,0,7,0,0,7,0,7,0,0],"ng":91,"nr":5}]},"ap":{"g":[1064,1208,1132,1194,1132,1180,1180,1132,1208,1146,1222,1208],"r":[208,265,231,260,236,250,255,236,272,241,277,265],"prof":[{"g":[65,41,34,34,51,34,34,48,65,34,34,34],"r":[19,12,7,7,0,7,19,7,0,19,7,7],"ng":27,"nr":13},{"g":[41,48,48,34,51,34,34,41,72,34,34,34],"r":[19,12,7,7,0,7,7,19,0,7,19,0],"ng":26,"nr":12},{"g":[34,48,41,41,34,51,34,34,72,41,41,41],"r":[12,7,19,7,0,7,7,19,0,7,19,0],"ng":26,"nr":12},{"g":[34,41,41,48,34,51,34,34,41,72,34,41],"r":[12,7,19,7,0,7,7,19,12,7,7,0],"ng":26,"nr":12},{"g":[34,34,48,41,41,51,34,34,58,48,48,34],"r":[0,19,7,19,0,7,7,19,0,7,7,12],"ng":26,"nr":12},{"g":[34,58,24,48,48,51,34,34,58,41,48,34],"r":[0,19,7,19,0,7,7,0,19,19,7,0],"ng":26,"nr":12},{"g":[34,51,17,41,48,58,34,34,34,65,48,41],"r":[0,19,7,12,7,7,7,0,19,19,7,0],"ng":26,"nr":12},{"g":[34,51,34,24,48,65,34,34,34,58,41,48],"r":[0,31,7,12,7,7,7,0,19,7,12,7],"ng":26,"nr":13},{"g":[34,51,34,17,24,72,34,34,34,51,48,41],"r":[0,19,19,0,19,7,7,0,19,7,0,19],"ng":25,"nr":13},{"g":[34,51,34,34,17,72,48,34,34,51,34,41],"r":[0,19,19,0,19,7,7,0,19,7,0,19],"ng":26,"nr":13},{"g":[41,34,51,34,34,24,65,34,34,51,34,48],"r":[0,7,19,12,19,7,7,0,7,19,0,19],"ng":26,"nr":13},{"g":[48,41,51,34,34,17,72,41,34,34,51,41],"r":[0,7,19,0,19,7,7,0,19,19,0,7],"ng":26,"nr":12},{"g":[48,48,51,34,34,34,48,48,34,34,51,34],"r":[0,7,7,12,7,19,7,0,19,19,0,7],"ng":26,"nr":12},{"g":[48,48,51,34,34,34,41,48,41,34,51,34],"r":[0,7,7,12,7,19,12,7,7,19,0,7],"ng":26,"nr":12},{"g":[41,48,58,34,34,34,34,48,48,34,51,34],"r":[7,7,0,19,7,19,0,7,7,19,12,7],"ng":26,"nr":13},{"g":[34,48,65,34,34,34,51,24,48,41,51,34],"r":[7,7,0,19,7,19,0,7,7,7,24,7],"ng":26,"nr":13},{"g":[34,41,48,58,34,34,51,17,48,48,51,34],"r":[7,7,0,19,7,7,12,7,7,0,31,7],"ng":26,"nr":13},{"g":[34,34,48,65,34,34,51,34,24,48,65,34],"r":[7,7,0,7,19,7,12,7,7,0,31,7],"ng":26,"nr":13},{"g":[34,34,41,72,34,34,51,34,17,48,72,34],"r":[7,7,0,7,19,7,12,7,7,0,19,19],"ng":26,"nr":13},{"g":[34,34,34,72,41,34,34,51,34,24,48,58],"r":[7,7,0,7,19,7,12,7,7,0,19,19],"ng":26,"nr":13},{"g":[34,34,34,65,48,34,34,51,41,17,48,65],"r":[7,7,0,7,7,12,7,19,7,0,7,31],"ng":26,"nr":13},{"g":[34,34,34,58,48,41,34,51,41,34,24,72],"r":[19,0,7,7,7,12,7,19,7,0,7,7],"ng":26,"nr":12},{"g":[34,34,34,51,48,48,41,51,34,34,24,65],"r":[19,0,7,7,7,0,19,19,7,0,7,19],"ng":26,"nr":13},{"g":[34,34,34,51,41,48,34,51,34,34,41,72],"r":[7,12,7,7,7,0,19,7,19,0,7,7],"ng":27,"nr":12},{"g":[41,34,34,34,51,48,48,51,34,34,34,24],"r":[7,12,7,7,12,7,7,19,7,0,7,19],"ng":25,"nr":13},{"g":[48,41,34,34,51,41,48,41,51,34,34,34],"r":[7,0,19,7,7,12,7,7,12,7,7,12],"ng":26,"nr":12},{"g":[41,48,34,34,51,34,48,48,51,34,41,51],"r":[19,0,7,7,0,19,7,7,12,7,7,0],"ng":27,"nr":11},{"g":[24,65,41,34,51,34,41,48,58,34,41,51],"r":[19,0,7,7,7,0,19,7,0,19,7,0],"ng":27,"nr":11}]}},"sur-guardia":{"ac":{"g":[532,604,566,597,566,590,590,566,604,573,611,604],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"prof":[{"g":[133,157,150,133,150,157,133,150,157,133,157,150],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":92,"nr":0},{"g":[133,157,133,157,150,133,157,150,140,157,157,133],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":91,"nr":0},{"g":[133,157,133,157,133,150,150,133,150,150,147,157],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":91,"nr":0},{"g":[133,133,150,150,133,150,150,133,157,133,150,164],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":91,"nr":0}]},"ap":{"g":[1064,1208,1132,1194,1132,1180,1180,1132,1208,1146,1222,1208],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"prof":[{"g":[34,58,41,58,41,58,51,41,65,34,34,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[41,58,34,58,41,58,58,34,58,58,17,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[58,24,58,51,41,58,58,34,58,58,17,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[58,17,58,58,34,58,58,34,58,58,34,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[58,41,41,58,34,58,58,34,58,58,41,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[51,41,41,58,34,58,58,34,58,58,41,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[58,34,34,58,34,58,58,41,51,58,41,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[58,34,58,34,34,58,58,41,58,34,65,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[58,34,58,41,41,51,58,41,58,41,58,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[58,34,58,41,41,58,34,58,58,41,58,51],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[41,51,58,41,34,58,41,51,58,41,58,65],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[41,58,51,41,41,58,41,58,51,41,58,65],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[41,58,58,34,58,41,41,58,58,34,58,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[41,58,58,41,51,34,41,58,58,34,58,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[34,65,58,41,58,34,34,58,58,34,58,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[41,58,58,41,58,58,17,58,58,34,58,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":31,"nr":0},{"g":[41,58,51,41,58,58,17,58,41,58,58,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[41,58,34,58,58,34,58,34,41,65,58,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[41,58,34,58,58,34,58,41,41,58,65,34],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[34,58,34,58,58,41,51,41,41,58,58,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[34,65,34,58,58,41,58,51,17,58,58,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[34,65,41,51,58,41,58,58,17,51,72,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[34,58,41,58,51,41,58,58,41,41,65,41],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0},{"g":[34,65,41,58,58,34,58,58,48,41,34,58],"r":[0,0,0,0,0,0,0,0,0,0,0,0],"ng":30,"nr":0}]}},"sur-refuerzo":{"ac":{"g":[532,604,566,597,566,590,590,566,604,573,611,604],"r":[28,7,14,7,14,7,7,14,0,14,0,7],"prof":[{"g":[133,157,150,133,150,157,133,150,157,133,157,150],"r":[7,0,0,7,0,0,7,0,0,7,0,0],"ng":92,"nr":4},{"g":[133,157,133,157,150,133,157,150,140,157,157,133],"r":[7,0,7,0,0,7,0,0,0,0,0,7],"ng":91,"nr":4},{"g":[133,157,133,157,133,150,150,133,150,150,147,157],"r":[7,0,7,0,7,0,0,7,0,0,0,0],"ng":91,"nr":4},{"g":[133,133,150,150,133,150,150,133,157,133,150,164],"r":[7,7,0,0,7,0,0,7,0,7,0,0],"ng":91,"nr":5}]},"ap":{"g":[1064,1208,1132,1194,1132,1180,1180,1132,1208,1146,1222,1208],"r":[168,210,196,210,196,210,210,196,217,196,217,210],"prof":[{"g":[34,48,58,58,41,58,51,41,65,34,34,58],"r":[14,14,0,7,7,7,14,14,0,7,7,14],"ng":30,"nr":15},{"g":[58,58,34,58,41,58,58,41,58,65,17,58],"r":[14,0,14,7,7,7,14,7,7,7,7,14],"ng":31,"nr":15},{"g":[41,41,41,51,41,58,58,34,58,58,17,58],"r":[14,0,14,7,7,7,14,7,7,7,7,14],"ng":29,"nr":15},{"g":[58,17,58,58,34,58,58,34,58,51,34,34],"r":[0,21,7,7,7,7,7,7,14,7,7,7],"ng":30,"nr":14},{"g":[65,41,34,58,34,58,58,34,58,58,41,34],"r":[7,7,14,7,7,14,7,0,7,14,7,7],"ng":30,"nr":14},{"g":[51,41,41,58,34,58,58,34,51,58,41,58],"r":[7,7,7,14,7,7,7,7,14,7,7,7],"ng":31,"nr":14},{"g":[51,34,58,58,34,58,58,41,58,51,41,41],"r":[0,21,7,14,7,7,0,14,7,14,7,7],"ng":31,"nr":15},{"g":[58,34,41,34,34,58,58,41,58,41,65,58],"r":[0,21,7,14,7,7,0,14,7,14,7,7],"ng":30,"nr":15},{"g":[58,34,58,58,41,51,41,58,58,41,58,58],"r":[0,14,14,14,7,7,7,0,14,7,14,0],"ng":32,"nr":14},{"g":[58,34,58,24,41,58,51,41,58,41,58,51],"r":[0,7,14,14,14,7,0,7,14,7,14,0],"ng":30,"nr":14},{"g":[41,51,58,41,34,58,41,51,58,41,58,65],"r":[0,7,14,7,14,0,21,7,7,7,14,0],"ng":31,"nr":14},{"g":[41,58,58,41,41,58,41,58,51,34,58,65],"r":[0,7,14,7,14,0,7,7,21,14,7,0],"ng":31,"nr":14},{"g":[41,58,51,34,58,41,41,58,58,41,58,58],"r":[7,7,7,14,0,14,7,7,21,7,7,7],"ng":31,"nr":15},{"g":[41,58,58,41,51,34,41,58,58,34,58,58],"r":[7,7,7,14,0,14,7,7,7,21,0,14],"ng":31,"nr":15},{"g":[34,65,58,41,58,34,34,58,58,34,58,58],"r":[7,7,7,14,0,14,7,7,7,14,7,14],"ng":31,"nr":15},{"g":[41,58,58,41,58,58,17,58,58,34,58,58],"r":[7,7,7,7,7,7,14,7,7,14,7,7],"ng":31,"nr":14},{"g":[41,58,51,41,51,58,17,58,41,51,58,41],"r":[7,7,7,7,14,7,7,7,14,7,7,7],"ng":30,"nr":14},{"g":[41,58,34,58,58,34,51,34,41,65,58,34],"r":[7,7,7,7,7,14,7,7,7,14,7,14],"ng":30,"nr":15},{"g":[41,58,34,58,65,41,58,58,41,65,58,41],"r":[14,7,7,0,14,7,14,7,7,0,21,7],"ng":31,"nr":15},{"g":[34,58,34,58,58,34,65,24,41,58,65,41],"r":[14,7,7,0,14,7,14,7,7,0,14,14],"ng":29,"nr":15},{"g":[34,65,34,58,58,41,51,51,17,58,58,41],"r":[14,7,0,7,14,7,14,7,7,0,14,14],"ng":30,"nr":15},{"g":[34,65,41,51,58,41,58,58,17,51,65,41],"r":[14,7,0,7,7,14,7,14,7,0,7,14],"ng":30,"nr":14},{"g":[34,51,41,58,51,41,58,58,41,41,65,41],"r":[7,7,7,7,7,14,7,14,7,0,14,7],"ng":30,"nr":14},{"g":[34,65,41,58,58,34,58,51,48,41,41,58],"r":[7,7,7,7,7,14,7,14,0,7,7,14],"ng":30,"nr":14}]}}}};
+(() => {
+  const CENTROS = [{ id: 'aaiun', label: 'PAS Aaiun', ref: { lv: 7, fin: 12 } }, { id: 'sur', label: 'PAS Alicante Sur', ref: { lv: 7, fin: 7 } }];
+  const POS = [{ id: 'guardia', label: '3 de guardia', n: 1 }, { id: 'refuerzo', label: '3 de guardia + 1 refuerzo', n: 2 }];
+  const GUARDIA = { lv: 17, fin: 24 }, PLAZAS = 3, AC_MIN = 135, AP_OBJ = 425;
+  const MESES = MONTHS_LONG.map((m, i) => `${cap(m)} ${i === 11 ? 2028 : 2027}`);
+  const sel = { centro: 'aaiun', pos: 'guardia' };
+  // es-ES no agrupa los números de cuatro cifras; aquí conviven con los de cinco en la misma tabla.
+  const fmt0 = (n) => Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' });
+  const fmt1 = (n) => n.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: 'always' });
+  const sum = (a) => a.reduce((s, v) => s + v, 0);
+  const mean = (a) => sum(a) / a.length;
+  const range = (a) => `${fmt0(Math.min(...a))}–${fmt0(Math.max(...a))}`;
+  const monthH = (p, m) => p.g[m] + p.r[m];
+  const yearH = (p) => sum(p.g) + sum(p.r);
+  const groupH = (g) => sum(g.g) + sum(g.r);
+  const caseOf = (centro, pos) => POSIBILIDADES.casos[`${centro}-${pos}`];
+  const dias = POSIBILIDADES.dias;
+  const nLv = sum(dias.map((d) => d.lv)), nSab = sum(dias.map((d) => d.sab)), nDom = sum(dias.map((d) => d.dom)), nFes = sum(dias.map((d) => d.fes));
+  const nFin = nSab + nDom + nFes;
+  const plural = (n, uno, varios) => `${fmt0(n)} ${n === 1 ? uno : varios}`;
+
+  const rows = CENTROS.flatMap((c) => POS.map((p, i) => {
+    const k = caseOf(c.id, p.id);
+    const ap = k.ap.prof.map(yearH);
+    return { c, p, num: i + 1, team: groupH(k.ac) + groupH(k.ap), ac: groupH(k.ac), ap: groupH(k.ap), apMean: mean(ap), apRange: range(ap), nAp: ap.length, need: Math.ceil(groupH(k.ap) / AP_OBJ) };
+  }));
+
+  const th = (cells) => `<tr>${cells.map((c) => `<th scope="col">${c}</th>`).join('')}</tr>`;
+  const tr = (cells, cls = '') => `<tr class="${cls}">${cells.map((c) => (String(c).startsWith('<td') ? c : `<td>${c}</td>`)).join('')}</tr>`;
+  const table = (id, head, body) => { $(id).innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`; };
+
+  $('pas-plantilla').innerHTML = `<b>Plantilla:</b> ${CENTROS.map((c) => { const k = caseOf(c.id, 'guardia'); return `${c.label}, ${k.ac.prof.length} AC y ${k.ap.prof.length} AP`; }).join('; ')}. <b>Referencias:</b> cada AC, al menos ${AC_MIN} h al mes; cada AP, ${AP_OBJ} h al año.`;
+
+  function renderResumen() {
+    const lo = rows.reduce((a, b) => (b.apMean < a.apMean ? b : a)), hi = rows.reduce((a, b) => (b.apMean > a.apMean ? b : a));
+    const over = rows.filter((r) => r.apMean > AP_OBJ).length;
+    const name = (r) => `${r.c.label}, posibilidad ${r.num}`;
+    const head = over === rows.length ? `En los ${rows.length} casos la media por AP supera las ${AP_OBJ} h al año` : over === 0 ? `En ningún caso la media por AP supera las ${AP_OBJ} h al año` : `En ${over} de los ${rows.length} casos la media por AP supera las ${AP_OBJ} h al año`;
+    $('pas-resumen').innerHTML = `<b>${head}:</b> va de ${fmt0(lo.apMean)} h (${name(lo)}) a ${fmt0(hi.apMean)} h (${name(hi)}).`;
+    table('pas-comp', th(['Centro y posibilidad', 'Horas del equipo', 'Horas de los AC', 'Horas de los AP', 'Media por AP al año (mín.–máx.)', `Diferencia con ${AP_OBJ} h`, 'AP necesarios']),
+      rows.map((r) => {
+        const cur = r.c.id === sel.centro && r.p.id === sel.pos;
+        const d = r.apMean - AP_OBJ;
+        return `<tr class="${cur ? 'cur' : ''}" data-caso="${r.c.id}-${r.p.id}"><td>${r.c.label}<small>${r.num}: ${r.p.label}${cur ? ' (seleccionado)' : ''}</small></td><td>${fmt0(r.team)}</td><td>${fmt0(r.ac)}</td><td>${fmt0(r.ap)}</td><td>${fmt1(r.apMean)}<small>${r.apRange}</small></td><td class="${d > 0 ? 'low' : ''}">${signed(d)} h<small>${d > 0 ? '▲ por encima' : '▼ no la supera'}</small></td><td>${r.need}<small>hoy hay ${r.nAp}</small></td></tr>`;
+      }).join(''));
+    $('pas-comp-nota').textContent = `Todas las cifras son horas en el año. «AP necesarios»: horas de los AP divididas entre ${AP_OBJ} y redondeadas hacia arriba, suponiendo que los AC siguen haciendo las mismas horas.`;
+  }
+
+  function renderOrigen(c, p, k) {
+    const conRef = p.id === 'refuerzo';
+    const lines = [['Guardias de lunes a viernes', nLv, PLAZAS, GUARDIA.lv], ['Guardias de sábado, domingo y festivo', nFin, PLAZAS, GUARDIA.fin]];
+    if (conRef) lines.push(['Refuerzos de lunes a viernes', nLv, 1, c.ref.lv], ['Refuerzos de sábado, domingo y festivo', nFin, 1, c.ref.fin]);
+    $('pas-dias').textContent = `El año tiene ${nLv + nFin} días: ${nLv} de lunes a viernes no festivos y ${nFin} de fin de semana o festivo (${nSab} sábados, ${nDom} domingos y ${nFes} festivos). Un festivo cuenta sólo como festivo, caiga en el día que caiga.`;
+    table('pas-origen', th(['Concepto', 'Días', 'Plazas al día', 'Horas por turno', 'Total de horas']),
+      lines.map(([l, d, n, h]) => tr([l, fmt0(d), `× ${n}`, `× ${h} h`, fmt0(d * n * h)])).join('') + tr(['Suma del año', '', '', '', fmt0(sum(lines.map(([, d, n, h]) => d * n * h)))], 'tot'));
+    const groups = [['AC', k.ac], ['AP', k.ap]];
+    table('pas-reparto', th(['Grupo', 'Profesionales', 'Horas de guardia', 'Horas de refuerzo', 'Total de horas', 'Media por profesional']),
+      groups.map(([n, g]) => tr([n, g.prof.length, fmt0(sum(g.g)), fmt0(sum(g.r)), fmt0(groupH(g)), `${fmt1(groupH(g) / g.prof.length)} h`])).join('') +
+      tr(['Equipo', k.ac.prof.length + k.ap.prof.length, fmt0(sum(k.ac.g) + sum(k.ap.g)), fmt0(sum(k.ac.r) + sum(k.ap.r)), fmt0(groupH(k.ac) + groupH(k.ap)), ''], 'tot'));
+    const short = k.ac.prof.flatMap((a) => a.g.map((_, m) => AC_MIN - monthH(a, m))).filter((v) => v > 0);
+    const shortTxt = short.length
+      ? `${plural(short.length, 'caso', 'casos')} (un AC en un mes) por debajo de ${AC_MIN} h. En total faltan ${fmt0(sum(short))} h, ${Math.min(...short) === Math.max(...short) ? `${fmt0(short[0])} h en cada caso` : `entre ${fmt0(Math.min(...short))} y ${fmt0(Math.max(...short))} h por caso`}`
+      : '';
+    const nRef = sum(k.ac.prof.map((a) => a.nr));
+    $('pas-ac-nota').textContent = conRef
+      ? `Los AC hacen algún refuerzo (${plural(nRef, 'refuerzo', 'refuerzos')}, ${fmt0(sum(k.ac.r))} h en el año) para completar las ${AC_MIN} h en los meses en que no llegan sólo con guardias. ${short.length ? `Aun así quedan ${shortTxt}.` : `Con ellos, todos los AC llegan a ${AC_MIN} h todos los meses.`}`
+      : short.length ? `Los AC no hacen refuerzos porque en esta posibilidad no los hay. Por eso quedan ${shortTxt}.` : `Los AC no hacen refuerzos porque en esta posibilidad no los hay y aun así todos llegan a ${AC_MIN} h todos los meses.`;
+  }
+
+  // Series en orden de apilado (de abajo arriba). El refuerzo lleva trama: diagonal el de AP, horizontal el de AC.
+  const SERIES = [
+    { label: 'Guardia AC', fill: 'var(--ac)', get: (k, m) => k.ac.g[m] },
+    { label: 'Guardia AP', fill: 'var(--ap)', get: (k, m) => k.ap.g[m] },
+    { label: 'Refuerzo AC', fill: 'url(#pas-h-ac)', get: (k, m) => k.ac.r[m] },
+    { label: 'Refuerzo AP', fill: 'url(#pas-h-ap)', get: (k, m) => k.ap.r[m] },
+  ];
+  const horizontal = (id) => `<pattern id="${id}" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--ref)"/><rect width="4" height="1.6" style="fill:var(--surface)" opacity=".8"/></pattern>`;
+  legend($('pas-lg'), [
+    { svg: SW.ac, label: 'Guardia AC' },
+    { svg: SW.ap, label: 'Guardia AP' },
+    { svg: `<defs>${horizontal('pas-lg-ac')}</defs><rect x="1" y="0" width="20" height="12" rx="2" fill="url(#pas-lg-ac)"/>`, label: 'Refuerzo AC (rayas horizontales)' },
+    { svg: SW.ref.replaceAll('lgh', 'pas-lg-ap'), label: 'Refuerzo AP (rayas diagonales)' },
+  ]);
+
+  function renderChart() {
+    const box = $('pas-chart'), k = caseOf(sel.centro, sel.pos);
+    // Misma escala en los cuatro casos, para poder compararlos al cambiar de selección.
+    const top = Math.max(...Object.values(POSIBILIDADES.casos).flatMap((c) => dias.map((_, m) => sum(SERIES.map((s) => s.get(c, m))))));
+    const f = frame(box, 280, [0, top]);
+    f.svg.setAttribute('role', 'img');
+    f.svg.setAttribute('aria-label', 'Horas del equipo cada mes; las cifras están en la tabla siguiente');
+    f.svg.insertAdjacentHTML('afterbegin', `<defs>${horizontal('pas-h-ac')}</defs>`);
+    hatchDefs(f.svg, 'pas-h-ap', 'var(--ref)');
+    const band = f.iw / 12, bw = Math.max(8, band * 0.62);
+    dias.forEach((_, m) => {
+      const x = f.left + band * m + (band - bw) / 2;
+      let acc = 0;
+      for (const s of SERIES) {
+        const v = s.get(k, m);
+        if (v <= 0) continue;
+        const y1 = f.y(acc + v), h = f.y(acc) - y1;
+        svgEl('rect', { x, y: y1, width: bw, height: Math.max(1, h - (h > 4 ? 1.5 : 0)), style: `fill:${s.fill}` }, f.svg);
+        acc += v;
+      }
+      if (band >= 28 || m % 2 === 0) svgEl('text', { x: x + bw / 2, y: f.base + 16, class: 'ax', 'text-anchor': 'middle' }, f.svg).textContent = MONTHS[m];
+      const hit = svgEl('rect', { x: f.left + band * m, y: f.top, width: band, height: f.base - f.top, class: 'hit' }, f.svg);
+      hit.style.cursor = 'default';
+      hit.addEventListener('pointerenter', () => showTip(box, `<b>${MESES[m]}</b><br>${SERIES.map((s) => `${s.label}: <b>${fmt0(s.get(k, m))} h</b>`).join('<br>')}<br>Total: <b>${fmt0(acc)} h</b>`, x + bw / 2, f.y(acc) + 60));
+      hit.addEventListener('pointerleave', () => hideTip(box));
+    });
+  }
+
+  function renderMeses(k) {
+    const head = `<tr class="grp"><th></th><th colspan="2" scope="colgroup">Días</th><th colspan="2" scope="colgroup">Horas AC</th><th colspan="2" scope="colgroup">Horas AP</th><th></th><th colspan="2" scope="colgroup">Por profesional (mín.–máx.)</th></tr>` +
+      th(['Mes', 'L–V', 'Fin de semana y festivos', 'Guardia', 'Refuerzo', 'Guardia', 'Refuerzo', 'Total del equipo', 'Media por AC', 'Media por AP']);
+    const cell = (vals, low) => `<td class="${low ? 'low' : ''}">${fmt1(mean(vals))}<small>${range(vals)}${low ? ` ▼ bajo ${AC_MIN}` : ''}</small></td>`;
+    const line = (label, lv, fin, m, acVals, apVals, low, cls) => {
+      const v = SERIES.map((s) => (m === null ? sum(dias.map((_, i) => s.get(k, i))) : s.get(k, m)));
+      const [acG, apG, acR, apR] = v;
+      return tr([label, lv, fin, fmt0(acG), fmt0(acR), fmt0(apG), fmt0(apR), fmt0(sum(v)), cell(acVals, low), cell(apVals, false)], cls);
+    };
+    table('pas-meses', head, dias.map((d, m) => {
+      const ac = k.ac.prof.map((a) => monthH(a, m));
+      return line(MESES[m], d.lv, d.sab + d.dom + d.fes, m, ac, k.ap.prof.map((a) => monthH(a, m)), Math.min(...ac) < AC_MIN);
+    }).join('') + line('Año', nLv, nFin, null, k.ac.prof.map(yearH), k.ap.prof.map(yearH), false, 'tot'));
+    $('pas-meses-nota').textContent = `En «Por profesional», la cifra grande es la media y debajo van el que menos y el que más horas hace. «▼ bajo ${AC_MIN}» marca los meses en que algún AC no llega a ${AC_MIN} h. En la fila «Año» son horas de todo el año.`;
+  }
+
+  function renderProf(k) {
+    const head = th(['Profesional', 'Guardias', 'Refuerzos', 'Horas al año', ...MONTHS]);
+    const body = [['AC', k.ac], ['AP', k.ap]].map(([n, g]) => `<tr class="sec"><td colspan="16">${n}${n === 'AC' ? ` · en rojo y con ▼, meses por debajo de ${AC_MIN} h` : ''}</td></tr>` +
+      g.prof.map((a, i) => tr([`${n} ${i + 1}`, a.ng, a.nr, fmt0(yearH(a)), ...a.g.map((_, m) => { const h = monthH(a, m), low = n === 'AC' && h < AC_MIN; return `<td class="${low ? 'low' : ''}">${low ? '▼ ' : ''}${fmt0(h)}</td>`; })])).join('')).join('');
+    table('pas-prof', head, body);
+  }
+
+  function render() {
+    const c = CENTROS.find((x) => x.id === sel.centro), p = POS.find((x) => x.id === sel.pos), k = caseOf(c.id, p.id);
+    for (const b of document.querySelectorAll('[data-pas-centro]')) b.setAttribute('aria-pressed', String(b.dataset.pasCentro === sel.centro));
+    for (const b of document.querySelectorAll('[data-pas-pos]')) b.setAttribute('aria-pressed', String(b.dataset.pasPos === sel.pos));
+    $('pas-sel').innerHTML = `<b>${c.label}, «${p.label}»:</b> ${fmt0(groupH(k.ac) + groupH(k.ap))} h en el año (AC ${fmt0(groupH(k.ac))} h y AP ${fmt0(groupH(k.ap))} h).`;
+    renderResumen();
+    renderOrigen(c, p, k);
+    renderChart();
+    renderMeses(k);
+    renderProf(k);
+  }
+
+  $('pas-centro').innerHTML = CENTROS.map((c) => `<button type="button" data-pas-centro="${c.id}">${c.label}</button>`).join('');
+  $('pas-pos').innerHTML = POS.map((p, i) => `<button type="button" data-pas-pos="${p.id}">${i + 1} · ${p.label}</button>`).join('');
+  $('posibilidades-pas').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pas-centro], [data-pas-pos]');
+    if (!b) return;
+    if (b.dataset.pasCentro) sel.centro = b.dataset.pasCentro; else sel.pos = b.dataset.pasPos;
+    render();
+  });
+  render();
+  let width = $('pas-chart').clientWidth, timer = null;
+  new ResizeObserver(() => {
+    const w = $('pas-chart').clientWidth;
+    if (w === width) return;
+    width = w;
+    clearTimeout(timer);
+    timer = setTimeout(renderChart, 80);
+  }).observe($('pas-chart'));
+})();
 </script>
