@@ -1,10 +1,10 @@
 export type RotaType = 'AC' | 'AP';
 export type DayType = 'weekday' | 'saturday' | 'holiday';
-// Guardia: la plaza principal del día de cada grupo (AC o AP). Refuerzo: plaza adicional
-// con su propio horario de refuerzo, cubierta por un AP o, si le faltan horas en el mes,
-// por un AC. Guardia AC (`guardia_ac`): la guardia AC de un día en que el AC al que le
-// tocaba está de vacaciones, cubierta por un AP; vive en el cuadrante AP con el horario de
-// la guardia y cuenta como horas de guardia del AP.
+// Guardia: plaza principal del día de un grupo (AC o AP); puede haber varias, con horarios
+// distintos. Refuerzo: plaza adicional con su propio horario, cubierta por un AP o, si le
+// faltan horas en el mes, por un AC. Guardia AC (`guardia_ac`): una guardia AC que su grupo
+// deja sin cubrir (el AC al que le tocaba está de vacaciones), cubierta por un AP; vive en el
+// cuadrante AP con el horario de esa guardia y cuenta como horas de guardia del AP.
 export type ShiftRole = 'guardia' | 'refuerzo' | 'guardia_ac';
 
 export interface DoctorInput {
@@ -18,10 +18,9 @@ export interface DoctorRef {
   doctorName: string;
   // Sin papel explícito se trata como guardia.
   role?: ShiftRole;
-  // Horario propio de la asignación cuando no coincide con el del día (refuerzo AC).
-  durationHours?: number;
-  shiftStart?: string;
-  shiftEnd?: string;
+  durationHours: number;
+  shiftStart: string;
+  shiftEnd: string;
 }
 
 export interface DayInfo {
@@ -31,11 +30,10 @@ export interface DayInfo {
   // semana. Un domingo normal tiene dayType 'holiday' pero publicHoliday falso.
   // Opcional: los días reconstruidos desde la base de datos no lo conocen (= falso).
   publicHoliday?: boolean;
-  // Festivo especial de sanidad (24, 25 y 31 dic, 1 y 6 ene): siempre lleva dos refuerzos.
+  // Festivo especial de sanidad (24, 25 y 31 dic, 1 y 6 ene).
   specialHoliday?: boolean;
-  durationHours: number;
-  shiftStart: string;
-  shiftEnd: string;
+  // Festivo (los domingos cuentan) cuyo día anterior también lo es.
+  consecutiveHoliday?: boolean;
 }
 
 export interface DayAssignment extends DayInfo {

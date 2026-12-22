@@ -271,16 +271,15 @@ export class RotaExportService {
       .map((doctor) => ({ doctor, nombre: `${doctor.doctor_name}${sufijo}` }));
   }
 
-  // Las guardias comparten el horario del día: basta con el de la primera.
+  // Guardias del día de un grupo, cada una con su horario y sus horas (ver `unirValores`).
   private guardiaColumns(guardias: Array<{ doctor: DoctorRef; nombre: string }>): Array<string | number | null> {
     if (guardias.length === 0) {
       return [null, null, null];
     }
-    const [{ doctor }] = guardias;
     return [
       guardias.map(({ nombre }) => nombre).join(', '),
-      `${doctor.shift_start}–${doctor.shift_end}`,
-      doctor.duration_hours,
+      this.unirValores(guardias.map(({ doctor }) => `${doctor.shift_start}–${doctor.shift_end}`)),
+      this.unirValores(guardias.map(({ doctor }) => doctor.duration_hours)),
     ];
   }
 

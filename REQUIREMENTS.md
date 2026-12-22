@@ -17,12 +17,11 @@ Un médico pertenece a un único grupo (AC o AP) y nunca participa en la rota de
 
 ## 3. Reglas de cobertura diaria
 
-- **Cada día** debe haber, como mínimo, **1 AC de guardia** y **1 AP de guardia**, más el refuerzo del día (de AP, salvo el que cubre un AC).
+- **Cada día** hay por defecto **1 AC de guardia** y **1 AP de guardia**, más el refuerzo del día (de AP, salvo el que cubre un AC). Hasta el periodo 2026-2027 es fijo.
 - **En festivos** (incluye domingos clasificados como festivos por la regulación) el refuerzo hace un turno de **12 h** (10:00 a 22:00); la guardia, igual para AC y AP, tiene su propio horario de festivo (ver sección 4).
-- **Cuando hay dos festivos consecutivos**, el **segundo** lleva siempre **2 refuerzos** (12 h cada uno), en todos los periodos.
+- **Cuando hay dos festivos consecutivos**, el **segundo** lleva **2 refuerzos** (12 h cada uno): siempre hasta el periodo 2026-2027 y, desde el 2027-2028, los que configure el equipo (2 por defecto).
 - Los **festivos especiales de sanidad** (24, 25 y 31 dic, 1 y 6 ene) llevan **2 refuerzos**: siempre hasta el periodo 2026-2027 y, desde el 2027-2028, los que configure el equipo (2 por defecto).
-- **Desde el periodo 2027-2028** cada equipo configura **1 o 2 refuerzos** por categoría de día (lunes a jueves, viernes, sábado, domingo, festivo y festivo especial) con el botón «Horarios». Por defecto es 1, también los sábados, salvo 2 en festivo especial. Hasta el periodo 2026-2027 el resto de días lleva 1.
-- Nunca hay más de 2 refuerzos.
+- **Desde el periodo 2027-2028** cada equipo configura **de 0 a 3 guardias AC, guardias AP y refuerzos**, cada uno con su horario, por categoría de día (lunes a jueves, viernes, sábado, domingo, festivo, segundo festivo consecutivo y festivo especial) con el botón «Horarios». Por defecto hay 1 refuerzo, también los sábados, salvo 2 en festivo especial y en el segundo festivo consecutivo. Hasta el periodo 2026-2027 el resto de días lleva 1.
 
 ## 4. Duraciones de turno por rota y tipo de día
 
@@ -33,7 +32,7 @@ Hasta el periodo 2026-2027, la guardia ya era la misma para AC y AP; el refuerzo
 | Guardia (AC y AP) | 17 h (15:00–08:00+1)  | 18 h (15:00–09:00+1)  | 23 h (09:00–08:00+1)  |
 | Refuerzo          | 7 h (15:00–22:00)     | 7 h (15:00–22:00)     | 12 h (10:00–22:00); × 2 en el segundo festivo consecutivo |
 
-Desde el periodo 2027-2028 la guardia sigue siendo la misma para AC y AP, pero con horas distintas por categoría de día; los refuerzos (los haga un AP o un AC) mantienen su propio horario. Son los valores por defecto, que cada equipo puede cambiar con el botón «Horarios». Un festivo tiene el horario de festivo caiga en el día que caiga, también en sábado; los festivos especiales tienen su propia categoría, con los mismos horarios por defecto que el festivo.
+Desde el periodo 2027-2028 las guardias de AC y de AP se configuran por separado, con horas distintas por categoría de día; los refuerzos (los haga un AP o un AC) mantienen su propio horario. Por defecto hay una guardia de cada grupo, igual en los dos. Son los valores por defecto, que cada equipo puede cambiar con el botón «Horarios». Un festivo tiene el horario de festivo caiga en el día que caiga, también en sábado; los festivos especiales tienen su propia categoría, con los mismos horarios por defecto que el festivo.
 
 | Rol      | Lunes a jueves        | Viernes               | Sábado no festivo     | Domingo / Festivo     |
 |----------|-----------------------|-----------------------|-----------------------|-----------------------|
@@ -50,7 +49,7 @@ Sin migración de datos: un cuadrante generado antes de un cambio de horario con
    - Si algún profesional incumple su límite (AC por debajo, AP por encima), el cuadrante se genera igualmente con un aviso y las estadísticas muestran la desviación de cada médico.
 2. **Día de descanso**: un médico de guardia el día D queda libre el D+1 dentro de la misma rota. Restricción suavizable en pools muy pequeños.
 3. **Grupos separados, generación conjunta**: un mismo médico no puede aparecer en ambas rotas. Los dos cuadrantes se generan juntos con una sola acción, porque los refuerzos que hace un AC se descuentan de los de AP.
-4. **Cobertura primary base = 1**: el algoritmo nunca asigna más de un AC primary por día ni más de un AP primary por día, salvo cuando el día lleva 2 refuerzos (festivos especiales de sanidad, segundo de dos festivos consecutivos y, desde el periodo 2027-2028, las categorías de día que el equipo configure con 2; nunca más de 2, ver sección 3). Con pools AC que exceden la capacidad de cobertura del periodo, o pools AP demasiado pequeños para respetar el máximo de 425 h, el cuadrante se genera igualmente y se devuelve un aviso.
+4. **Cobertura fijada por el tipo de día**: el algoritmo asigna exactamente las guardias y los refuerzos del día (ver sección 3), sin crecer con el tamaño del grupo: 1 guardia de cada grupo hasta el periodo 2026-2027 y por defecto desde el 2027-2028. Con pools AC que exceden la capacidad de cobertura del periodo, o pools AP demasiado pequeños para respetar el máximo de 425 h, el cuadrante se genera igualmente y se devuelve un aviso.
 
 ## 6. Equidad
 
@@ -85,7 +84,7 @@ Una sola petición genera los dos cuadrantes; cada grupo se asigna en el orden e
 
 Se devuelve un calendario del periodo con:
 
-- Asignaciones primary por día (1 médico para AC, 1 ó 2 médicos para AP).
+- Asignaciones por día, cada una con su papel y su horario (por defecto, 1 guardia AC, 1 guardia AP y 1 o 2 refuerzos).
 - Estadísticas por médico: horas totales (desglosadas en horas de guardia y horas de refuerzo), horas vs. objetivo, número de turnos por tipo de día, horas mensuales.
 - Avisos (`warnings`): al generar, un aviso agregado si algún médico incumple su límite del periodo (cuántos médicos y cuántas horas faltan o sobran en total). En las consultas posteriores la lista va vacía; la desviación sigue en las estadísticas.
 

@@ -13,6 +13,9 @@ import { classifyPeriod } from '../../src/holidays/holidays.service';
 import { DayInfo, DoctorInput } from '../../src/scheduling/scheduling.types';
 import { addDays, toIsoDate } from '../../src/common/date.utils';
 import {
+  AssignmentInput,
+  DaySlots,
+  WheelId,
   assignSingleWheel,
   staggeredInitialPointers,
   startsFullWorkWeek,
@@ -39,14 +42,15 @@ function range(startIso: string, count: number, holidays: string[] = [], special
       dayType: publicHoliday || weekday === 0 ? 'holiday' : weekday === 6 ? 'saturday' : 'weekday',
       publicHoliday,
       specialHoliday: specials.includes(iso),
-      durationHours: 10,
-      shiftStart: '15:00',
-      shiftEnd: '08:00+1',
     };
   });
 }
 
-const ids = (chosen: DoctorInput[][]) => chosen.map((day) => day.map((doctor) => doctor.id));
+// Elegidos de cada día en orden (guardias y después refuerzos), sin las plazas que quedan sin cubrir.
+const ids = (chosen: DaySlots[]) =>
+  chosen.map((day) => [...day.guardias, ...day.refuerzos].flatMap((doctor) => (doctor ? [doctor.id] : [])));
+// Como `ids` pero plaza a plaza: '-' es una plaza sin cubrir.
+const slotIds = (slots: (DoctorInput | undefined)[]) => slots.map((doctor) => doctor?.id ?? '-');
 
 describe('Rueda de cada tipo de día', () => {
   it('wheelForDay: un festivo oficial va a la rueda de festivos aunque caiga en sábado o domingo', () => {
@@ -96,7 +100,7 @@ describe('Rueda única de guardias', () => {
     const pool = poolOf(5);
 
     const result = ids(
-      assignSingleWheel({ pool, days, requiredByDay: days.map(() => 1) }),
+      assignSingleWheel({ pool, days, guardiasByDay: days.map(() => 1) }),
     );
 
     expect(result).toEqual(days.map((_, i) => [pool[i % pool.length].id]));
@@ -108,7 +112,7 @@ describe('Rueda única de guardias', () => {
     const pool = poolOf(5);
 
     const result = ids(
-      assignSingleWheel({ pool, days, requiredByDay: days.map(() => 1) }),
+      assignSingleWheel({ pool, days, guardiasByDay: days.map(() => 1) }),
     );
 
     expect(result).toEqual(days.map((_, i) => [pool[i % 5].id]));
@@ -119,7 +123,7 @@ describe('Rueda única de guardias', () => {
     // festivos 2. Cada día se prueba suelto (nadie arrastra descanso) y la guardia es M0.
     const pool = poolOf(8);
     const refuerzoOf = (iso: string): string[] =>
-      ids(assignSingleWheel({ pool, days: range(iso, 1), requiredByDay: [2], refuerzosByDay: [1] }))[0];
+      ids(assignSingleWheel({ pool, days: range(iso, 1), guardiasByDay: [1], refuerzosByDay: [1] }))[0];
 
     expect(refuerzoOf('2026-01-12')).toEqual(['M0', 'M4']); // lunes
     expect(refuerzoOf('2026-01-10')).toEqual(['M0', 'M6']); // sábado
@@ -134,7 +138,7 @@ describe('Rueda única de guardias', () => {
     // salta a M2, ya elegido, y es M3. Martes: la deuda de M1 se cobra primero.
     const pool = poolOf(4);
     const days = range('2026-01-11', 3);
-    const result = ids(assignSingleWheel({ pool, days, requiredByDay: [2, 2, 2], refuerzosByDay: [1, 1, 1] }));
+    const result = ids(assignSingleWheel({ pool, days, guardiasByDay: [1, 1, 1], refuerzosByDay: [1, 1, 1] }));
 
     expect(result).toEqual([
       ['M0', 'M1'],
@@ -158,7 +162,7 @@ describe('Rueda única de guardias', () => {
     //  - 23 ene: M3 cobra la segunda deuda, cuando con el puntero (M2, que hace la guardia) no le habría tocado.
     const pool = poolOf(5);
     const days = range('2026-01-12', 12, ['2026-01-13', '2026-01-15', '2026-01-18']);
-    const result = ids(assignSingleWheel({ pool, days, requiredByDay: days.map(() => 2), refuerzosByDay: days.map(() => 1) }));
+    const result = ids(assignSingleWheel({ pool, days, guardiasByDay: days.map(() => 1), refuerzosByDay: days.map(() => 1) }));
 
     expect(result).toEqual([
       ['M0', 'M2'], // 12 ene
@@ -181,7 +185,7 @@ describe('Rueda única de guardias', () => {
     const rotated = (i: number, n: number) => `M${((i % n) + Math.floor(i / n)) % n}`;
     const guardias = (n: number, count: number, options?: { breakLapResonance?: boolean }) => {
       const days = range('2026-02-02', count);
-      return ids(assignSingleWheel({ pool: poolOf(n), days, requiredByDay: days.map(() => 1) }, options)).map(
+      return ids(assignSingleWheel({ pool: poolOf(n), days, guardiasByDay: days.map(() => 1) }, options)).map(
         ([id]) => id,
       );
     };
@@ -219,7 +223,7 @@ describe('Rueda única de guardias', () => {
   });
 
   describe('integrado en generateRotas (periodo 2026-2027)', () => {
-    const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const dayClassifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
 
     it('la guardia AC recorre el grupo en el orden recibido, en una sola rueda todo el periodo', () => {
       const { ac } = generateRotas(YEAR_2026, AC_POOL_4, AP_POOL_17, dayClassifications, DEFAULT_SHIFT_CONFIG);
@@ -266,10 +270,10 @@ describe('Corrección de la resonancia semanal con 5 profesionales (rueda de ref
   const days = range('2026-01-12', 70).filter((d) => d.date.getUTCDay() !== 0);
   const refuerzosDeLosViernes = (options?: { breakWeeklyResonance?: boolean }) => {
     const assigned = assignSingleWheel(
-      { pool: five, days, requiredByDay: days.map(() => 2), refuerzosByDay: days.map(() => 1) },
+      { pool: five, days, guardiasByDay: days.map(() => 1), refuerzosByDay: days.map(() => 1) },
       options,
     );
-    return days.flatMap((d, i) => (d.date.getUTCDay() === 5 ? [assigned[i][1].id] : []));
+    return days.flatMap((d, i) => (d.date.getUTCDay() === 5 ? [assigned[i].refuerzos[0]!.id] : []));
   };
 
   it('con la corrección, el refuerzo de los viernes rota entre varios profesionales', () => {
@@ -282,11 +286,11 @@ describe('Corrección de la resonancia semanal con 5 profesionales (rueda de ref
   });
 
   it.each([4, 17])('con %i profesionales el cuadrante es idéntico con o sin la corrección', (n) => {
-    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
     const input = {
       pool: poolOf(n),
       days: yearDays,
-      requiredByDay: yearDays.map(() => 2),
+      guardiasByDay: yearDays.map(() => 1),
       refuerzosByDay: yearDays.map(() => 1),
     };
     expect(assignSingleWheel(input)).toEqual(assignSingleWheel(input, { breakWeeklyResonance: false }));
@@ -300,7 +304,7 @@ describe('Refuerzos y descanso en la rueda única', () => {
       assignSingleWheel({
         pool: poolOf(6),
         days: range('2026-01-06', 1, ['2026-01-06']),
-        requiredByDay: [3],
+        guardiasByDay: [1],
         refuerzosByDay: [2],
       }),
     );
@@ -311,7 +315,7 @@ describe('Refuerzos y descanso en la rueda única', () => {
     const days = range('2026-01-05', 3);
     // Día 2: sólo M2 descansado; se completa con M0 (siguiente de la rueda).
     // Día 3: sin deudas pendientes, la rueda continúa tras el último tomado.
-    const result = ids(assignSingleWheel({ pool: poolOf(3), days, requiredByDay: [2, 2, 1] }));
+    const result = ids(assignSingleWheel({ pool: poolOf(3), days, guardiasByDay: [2, 2, 1] }));
     expect(result[0]).toEqual(['M0', 'M1']);
     expect(result[1]).toEqual(['M2', 'M0']);
     expect(result[2]).toEqual(['M1']);
@@ -319,14 +323,14 @@ describe('Refuerzos y descanso en la rueda única', () => {
 
   it('lanza InfeasiblePoolError con el mensaje de siempre si no hay profesionales distintos suficientes', () => {
     const run = () =>
-      assignSingleWheel({ pool: poolOf(3), days: range('2026-01-05', 1), requiredByDay: [4] });
+      assignSingleWheel({ pool: poolOf(3), days: range('2026-01-05', 1), guardiasByDay: [4] });
     expect(run).toThrow(InfeasiblePoolError);
     expect(run).toThrow('No hay suficientes profesionales elegibles el 2026-01-05. El grupo es demasiado pequeño.');
   });
 });
 
 describe('Rueda única integrada en generateRota', () => {
-  const classifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+  const classifications = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
 
   it('mantiene estadísticas, avisos y descanso con un grupo AP', () => {
     const rota = generateRota(YEAR_2026, 'AP', AP_POOL_12, classifications, DEFAULT_SHIFT_CONFIG);
@@ -359,7 +363,7 @@ describe('Rueda única con continuación del periodo anterior', () => {
       assignSingleWheel({
         pool,
         days,
-        requiredByDay: days.map(() => 1),
+        guardiasByDay: days.map(() => 1),
         continuation: { ...base, guardia: 3 },
       }),
     );
@@ -373,7 +377,7 @@ describe('Rueda única con continuación del periodo anterior', () => {
       assignSingleWheel({
         pool,
         days,
-        requiredByDay: days.map(() => 1),
+        guardiasByDay: days.map(() => 1),
         continuation: { ...base, guardia: 3, restingOnFirstDay: ['M3'] },
       }),
     );
@@ -387,7 +391,7 @@ describe('Rueda única con continuación del periodo anterior', () => {
       assignSingleWheel({
         pool: poolOf(4),
         days: range('2026-01-03', 1),
-        requiredByDay: [2],
+        guardiasByDay: [1],
         refuerzosByDay: [1],
         continuation: { ...base, refuerzo: { weekday: 2 } },
       }),
@@ -396,7 +400,7 @@ describe('Rueda única con continuación del periodo anterior', () => {
   });
 
   it('el puntero de refuerzo continuado se usa sin el desplazamiento ⌊N/2⌋', () => {
-    const input = { pool: poolOf(4), days: range('2026-01-02', 1), requiredByDay: [2], refuerzosByDay: [1] };
+    const input = { pool: poolOf(4), days: range('2026-01-02', 1), guardiasByDay: [1], refuerzosByDay: [1] };
 
     expect(ids(assignSingleWheel({ ...input, continuation: { ...base, refuerzo: { weekday: 1 } } }))).toEqual([
       ['M0', 'M1'], // sin desplazar: el puntero 1 es M1
@@ -413,23 +417,23 @@ describe('Vacaciones en la rueda única', () => {
     new Map(Object.entries(entries).map(([doctorId, dates]) => [doctorId, new Set(dates)]));
 
   it('sin vacaciones, o con vacaciones que no tocan a nadie del grupo ni a sus días, el resultado es idéntico', () => {
-    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
     const unrelated = vacationsOf({ X99: daysFrom('2026-03-01', 30), M0: daysFrom('2025-12-01', 31) });
     const optionsList = [{}, { breakWeeklyResonance: false }, { breakLapResonance: false }];
 
     for (const n of [4, 5, 7, 8, 17]) {
       const inputs = [
-        { pool: poolOf(n), days: yearDays, requiredByDay: yearDays.map(() => 1) },
+        { pool: poolOf(n), days: yearDays, guardiasByDay: yearDays.map(() => 1) },
         {
           pool: poolOf(n),
           days: yearDays,
-          requiredByDay: yearDays.map((day) => (day.specialHoliday ? 3 : 2)),
+          guardiasByDay: yearDays.map(() => 1),
           refuerzosByDay: yearDays.map((day) => (day.specialHoliday ? 2 : 1)),
         },
         {
           pool: poolOf(n),
           days: yearDays,
-          requiredByDay: yearDays.map(() => 2),
+          guardiasByDay: yearDays.map(() => 1),
           refuerzosByDay: yearDays.map(() => 1),
           continuation: { guardia: 2, refuerzo: { weekday: 1, holiday: 0 }, restingOnFirstDay: ['M1'] },
         },
@@ -445,7 +449,7 @@ describe('Vacaciones en la rueda única', () => {
   });
 
   it('nadie hace guardia ni refuerzo en sus días de vacaciones, y el día se cubre igual si hay disponibles', () => {
-    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
     const pool = poolOf(8);
     // Cada profesional, 15 días en un mes distinto; M0 y M1 coinciden en agosto.
     const vacations = vacationsOf({
@@ -458,20 +462,21 @@ describe('Vacaciones en la rueda única', () => {
       M6: daysFrom('2026-10-26', 15),
       M7: daysFrom('2026-12-20', 12),
     });
-    const requiredByDay = yearDays.map((day) => (day.specialHoliday ? 3 : 2));
+    const plazasByDay = yearDays.map((day) => (day.specialHoliday ? 3 : 2));
     const result = assignSingleWheel({
       pool,
       days: yearDays,
-      requiredByDay,
+      guardiasByDay: yearDays.map(() => 1),
       refuerzosByDay: yearDays.map((day) => (day.specialHoliday ? 2 : 1)),
       vacations,
     });
 
     for (const [index, day] of yearDays.entries()) {
       const date = toIsoDate(day.date);
-      expect(result[index]).toHaveLength(requiredByDay[index]);
-      for (const doctor of result[index]) {
-        expect(vacations.get(doctor.id)?.has(date) ?? false).toBe(false);
+      const chosen = ids(result)[index];
+      expect(chosen).toHaveLength(plazasByDay[index]);
+      for (const doctorId of chosen) {
+        expect(vacations.get(doctorId)?.has(date) ?? false).toBe(false);
       }
     }
   });
@@ -484,7 +489,7 @@ describe('Vacaciones en la rueda única', () => {
       assignSingleWheel({
         pool: poolOf(5),
         days,
-        requiredByDay: days.map(() => 1),
+        guardiasByDay: days.map(() => 1),
         vacations: vacationsOf({ M1: daysFrom('2026-02-03', 5) }),
       }),
     ).map(([id]) => id);
@@ -509,7 +514,7 @@ describe('Vacaciones en la rueda única', () => {
       assignSingleWheel({
         pool: poolOf(4),
         days,
-        requiredByDay: [2, 2, 2, 2],
+        guardiasByDay: [1, 1, 1, 1],
         refuerzosByDay: [1, 1, 1, 1],
         vacations: vacationsOf({ M1: ['2026-01-13'] }),
       }),
@@ -530,7 +535,7 @@ describe('Vacaciones en la rueda única', () => {
       assignSingleWheel({
         pool: poolOf(3),
         days,
-        requiredByDay: [2, 2],
+        guardiasByDay: [2, 2],
         vacations: vacationsOf({ M0: ['2026-01-06'] }),
       }),
     );
@@ -547,7 +552,7 @@ describe('Vacaciones en la rueda única', () => {
         assignSingleWheel({
           pool: poolOf(4),
           days: range('2026-01-06', 1, ['2026-01-06']),
-          requiredByDay: [3],
+          guardiasByDay: [1],
           refuerzosByDay: [2],
           vacations: vacationsOf({ M1: ['2026-01-06'], M2: ['2026-01-06'] }),
         }),
@@ -562,7 +567,7 @@ describe('Vacaciones en la rueda única', () => {
       assignSingleWheel({
         pool: poolOf(4),
         days,
-        requiredByDay: [2, 2, 2],
+        guardiasByDay: [1, 1, 1],
         refuerzosByDay: [1, 1, 1],
         vacations: vacationsOf({ M0: ['2026-01-13'], M1: ['2026-01-13'], M2: ['2026-01-13'], M3: ['2026-01-13'] }),
       }),
@@ -579,15 +584,15 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
   const gap = { vacationGuardiaGap: true };
 
   it('sin vacaciones, o con vacaciones que no tocan a nadie del grupo, el resultado es idéntico al de siempre', () => {
-    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
     const unrelated = vacationsOf({ X99: daysFrom('2026-03-01', 30), M0: daysFrom('2025-12-01', 31) });
     for (const n of [2, 4, 5, 7, 8, 14]) {
       const inputs = [
-        { pool: poolOf(n), days: yearDays, requiredByDay: yearDays.map(() => 1) },
+        { pool: poolOf(n), days: yearDays, guardiasByDay: yearDays.map(() => 1) },
         {
           pool: poolOf(n),
           days: yearDays,
-          requiredByDay: yearDays.map(() => 1),
+          guardiasByDay: yearDays.map(() => 1),
           continuation: { guardia: 1, refuerzo: {}, restingOnFirstDay: ['M1'] },
         },
       ];
@@ -607,7 +612,7 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
     const days = range('2026-02-02', 12);
     const result = ids(
       assignSingleWheel(
-        { pool: poolOf(5), days, requiredByDay: days.map(() => 1), vacations: vacationsOf({ M1: daysFrom('2026-02-03', 5) }) },
+        { pool: poolOf(5), days, guardiasByDay: days.map(() => 1), vacations: vacationsOf({ M1: daysFrom('2026-02-03', 5) }) },
         gap,
       ),
     );
@@ -615,13 +620,13 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
   });
 
   it('todo el periodo, con varios AC de vacaciones, cada uno conserva exactamente los días de guardia que tendría sin ellas', () => {
-    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026), DEFAULT_SHIFT_CONFIG);
+    const yearDays = classifyPeriod(YEAR_2026, toHolidaySet(HOLIDAYS_2026));
     for (const n of [4, 5, 7]) {
       const pool = poolOf(n);
       const vacations = vacationsOf(
         Object.fromEntries(pool.map((doctor, index) => [doctor.id, daysFrom(addDays('2026-02-20', index * 45), 21)])),
       );
-      const input = { pool, days: yearDays, requiredByDay: yearDays.map(() => 1) };
+      const input = { pool, days: yearDays, guardiasByDay: yearDays.map(() => 1) };
       const plain = ids(assignSingleWheel(input));
       const withGaps = ids(assignSingleWheel({ ...input, vacations }, gap));
 
@@ -640,7 +645,7 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
     const input = {
       pool: poolOf(4),
       days,
-      requiredByDay: days.map(() => 1),
+      guardiasByDay: days.map(() => 1),
       continuation: { refuerzo: {}, restingOnFirstDay: ['M0'] },
       vacations: vacationsOf({ M2: ['2026-01-13', '2026-01-14'] }),
     };
@@ -654,7 +659,7 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
     const input = {
       pool: poolOf(4),
       days,
-      requiredByDay: [1, 1],
+      guardiasByDay: [1, 1],
       continuation: { refuerzo: {}, restingOnFirstDay: ['M0'] },
       vacations: vacationsOf({ M1: ['2026-01-12'] }),
     };
@@ -665,7 +670,7 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
   it('también con el descanso blando: si nadie está libre y el del puntero está de vacaciones, hay hueco', () => {
     // 2 profesionales: el día 2 M0 no ha descansado y M1 (puntero) está de vacaciones.
     const days = range('2026-01-12', 3);
-    const input = { pool: poolOf(2), days, requiredByDay: [1, 1, 1], vacations: vacationsOf({ M1: ['2026-01-13'] }) };
+    const input = { pool: poolOf(2), days, guardiasByDay: [1, 1, 1], vacations: vacationsOf({ M1: ['2026-01-13'] }) };
     expect(ids(assignSingleWheel(input, gap))).toEqual([['M0'], [], ['M0']]);
     // Sin el modo hueco, el descanso blando repite a M0.
     expect(ids(assignSingleWheel(input))).toEqual([['M0'], ['M0'], ['M1']]);
@@ -677,10 +682,179 @@ describe('Hueco de la guardia AC por vacaciones (vacationGuardiaGap)', () => {
     const input = {
       pool: poolOf(4),
       days,
-      requiredByDay: [2],
+      guardiasByDay: [1],
       refuerzosByDay: [1],
       vacations: vacationsOf({ M2: ['2026-01-12'] }),
     };
     expect(ids(assignSingleWheel(input, gap))).toEqual([['M0', 'M3']]);
+  });
+});
+
+describe('Varias guardias al día', () => {
+  const ONE_PER_LAP = { guardiaTurn: { laps: 1, steps: 1 } };
+  const daysFrom = (startIso: string, count: number): string[] =>
+    Array.from({ length: count }, (_, i) => addDays(startIso, i));
+  const vacationsOf = (entries: Record<string, string[]>): Map<string, Set<string>> =>
+    new Map(Object.entries(entries).map(([doctorId, dates]) => [doctorId, new Set(dates)]));
+  const run = (n: number, days: DayInfo[], guardiasByDay: number[], extra: Partial<AssignmentInput> = {}, options = {}) =>
+    assignSingleWheel({ pool: poolOf(n), days, guardiasByDay, ...extra }, options);
+
+  it.each([
+    [2, 4], [2, 5], [2, 6], [2, 8], [2, 9], [3, 6], [3, 7], [3, 9], [3, 12],
+  ])('con %i guardias al día y %i profesionales: sin repetir en el día ni al día siguiente y con reparto igual', (k, n) => {
+    const days = range('2027-02-01', 364);
+    const result = ids(run(n, days, days.map(() => k)));
+    const counts = new Map<string, number>();
+    result.forEach((day, index) => {
+      expect(new Set(day).size).toBe(k);
+      expect(day.filter((id) => index > 0 && result[index - 1].includes(id))).toEqual([]);
+      day.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+    });
+    expect(counts.size).toBe(n);
+    expect(Math.max(...counts.values()) - Math.min(...counts.values())).toBeLessThanOrEqual(1);
+  });
+
+  it('si las guardias del día dividen al grupo, girar en cada vuelta evita emparejar siempre a los mismos', () => {
+    const days = range('2027-02-01', 60);
+    const partnersOf = (options = {}) => {
+      const partners = new Map<string, Set<string>>();
+      for (const [first, second] of ids(run(8, days, days.map(() => 2), {}, options))) {
+        for (const [id, other] of [[first, second], [second, first]]) {
+          partners.set(id, (partners.get(id) ?? new Set()).add(other));
+        }
+      }
+      return [...partners.values()].map((set) => set.size);
+    };
+    expect(Math.min(...partnersOf(ONE_PER_LAP))).toBeGreaterThan(1);
+    expect(partnersOf()).toEqual(Array(8).fill(1));
+  });
+
+  it('con 8 guardias por semana y 8 profesionales, girar en cada vuelta evita que alguien quede fijo en un día de la semana', () => {
+    const days = range('2027-02-01', 7 * 12);
+    const guardiasByDay = days.map((day) => (day.date.getUTCDay() === 6 ? 2 : 1));
+    const weekdaysOf = (options = {}) => {
+      const weekdays = new Map<string, Set<number>>();
+      ids(run(8, days, guardiasByDay, {}, options)).forEach((day, index) =>
+        day.forEach((id) => weekdays.set(id, (weekdays.get(id) ?? new Set()).add(days[index].date.getUTCDay()))),
+      );
+      return [...weekdays.values()].map((set) => set.size);
+    };
+    expect(Math.min(...weekdaysOf(ONE_PER_LAP))).toBeGreaterThan(3);
+    expect(weekdaysOf()).toEqual(Array(8).fill(1));
+  });
+
+  it('tras una vuelta exacta, los días sin guardias no hacen girar la rueda otra vez', () => {
+    // 4 profesionales, 2 guardias los dos primeros días (una vuelta), dos días sin guardias y otra vez 2.
+    const days = range('2027-02-01', 5);
+    const result = ids(run(4, days, [2, 2, 0, 0, 2], {}, ONE_PER_LAP));
+    expect(result).toEqual([['M0', 'M1'], ['M2', 'M3'], [], [], ['M1', 'M2']]);
+  });
+
+  it('si la vuelta termina a mitad de día, la rueda gira ahí: cada vuelta da una guardia a cada uno', () => {
+    // 5 profesionales y 2 guardias al día: la primera vuelta acaba en la primera guardia del día 3.
+    const days = range('2027-02-01', 5);
+    const result = ids(run(5, days, days.map(() => 2), {}, ONE_PER_LAP));
+    expect(result).toEqual([['M0', 'M1'], ['M2', 'M3'], ['M4', 'M1'], ['M2', 'M3'], ['M4', 'M0']]);
+  });
+
+  it('en modo hueco también gira a mitad de día, contando los huecos', () => {
+    const days = range('2027-02-01', 5);
+    const vacations = vacationsOf({ M4: ['2027-02-03'], M2: ['2027-02-04'] });
+    const result = run(5, days, days.map(() => 2), { vacations }, { ...ONE_PER_LAP, vacationGuardiaGap: true });
+    expect(result.map((day) => slotIds(day.guardias))).toEqual([
+      ['M0', 'M1'], ['M2', 'M3'], ['-', 'M1'], ['-', 'M3'], ['M4', 'M0'],
+    ]);
+  });
+
+  it('guardiaTurn: cada cuántas vueltas gira y cuántos puestos', () => {
+    const days = range('2027-02-01', 20);
+    const laps = (guardiaTurn: { laps: number; steps: number }) => {
+      const order = ids(run(5, days, days.map(() => 1), {}, { guardiaTurn })).map(([id]) => id.slice(1)).join('');
+      return order.match(/.{5}/g);
+    };
+    expect(laps({ laps: 0, steps: 0 })).toEqual(['01234', '01234', '01234', '01234']);
+    expect(laps({ laps: 1, steps: 1 })).toEqual(['01234', '12340', '23401', '34012']);
+    expect(laps({ laps: 2, steps: 1 })).toEqual(['01234', '01234', '12340', '12340']);
+    expect(laps({ laps: 1, steps: 2 })).toEqual(['01234', '23401', '40123', '12340']);
+  });
+
+  it('hueco parcial: cada plaza cuyo puntero está de vacaciones queda vacía en su sitio y los demás conservan sus días', () => {
+    const days = range('2027-02-01', 10);
+    const guardiasByDay = days.map(() => 2);
+    const vacations = vacationsOf({ M1: ['2027-02-01'], M2: ['2027-02-02'], M4: ['2027-02-03'], M5: ['2027-02-03'] });
+    const plain = run(6, days, guardiasByDay).map((day) => slotIds(day.guardias));
+    const withGaps = run(6, days, guardiasByDay, { vacations }, { vacationGuardiaGap: true }).map((day) => slotIds(day.guardias));
+
+    expect(withGaps.slice(0, 3)).toEqual([['M0', '-'], ['-', 'M3'], ['-', '-']]);
+    expect(withGaps.slice(3)).toEqual(plain.slice(3));
+  });
+
+  it('la cobertura va detrás de las guardias propias, no cuenta para el tamaño del grupo ni para la vuelta', () => {
+    const [day] = range('2027-02-01', 1);
+    const result = run(3, [day], [1], { coberturasByDay: [3], refuerzosByDay: [1] });
+    expect(slotIds(result[0].guardias)).toEqual(['M0', 'M1', 'M2', '-']);
+    expect(slotIds(result[0].refuerzos)).toEqual(['-']);
+
+    // 7 profesionales, una guardia propia al día y una cobertura el primero: el giro sigue siendo el día 8.
+    const days = range('2027-02-01', 9);
+    const covered = ids(run(7, days, days.map(() => 1), { coberturasByDay: [1, 0, 0, 0, 0, 0, 0, 0, 0] }));
+    expect(covered.map((ids) => ids[0])).toEqual(['M0', 'M2', 'M3', 'M4', 'M5', 'M6', 'M0', 'M2', 'M3']);
+  });
+
+  it('quien falta en la rueda de refuerzos deja sin cubrir las últimas plazas', () => {
+    const vacations = vacationsOf({ M1: daysFrom('2027-02-01', 1), M2: daysFrom('2027-02-01', 1) });
+    const [result] = run(4, range('2027-02-01', 1), [1], { refuerzosByDay: [2], vacations });
+    expect(slotIds(result.guardias)).toEqual(['M0']);
+    expect(slotIds(result.refuerzos)).toEqual(['M3', '-']);
+  });
+});
+
+describe('Resonancia de los refuerzos con varias plazas', () => {
+  const partnersCount = (n: number, days: DayInfo[], extra: Partial<AssignmentInput>, options = {}) => {
+    const partners = new Map<string, Set<string>>();
+    const result = assignSingleWheel(
+      { pool: poolOf(n), days, guardiasByDay: days.map(() => 0), refuerzosByDay: days.map(() => 2), ...extra },
+      options,
+    );
+    for (const { refuerzos } of result) {
+      const [first, second] = slotIds(refuerzos);
+      partners.set(first, (partners.get(first) ?? new Set()).add(second));
+      partners.set(second, (partners.get(second) ?? new Set()).add(first));
+    }
+    return Math.min(...[...partners.values()].map((set) => set.size));
+  };
+
+  it('una rueda con 2 refuerzos todos sus días gira en vuelta exacta y no empareja siempre a los mismos', () => {
+    const saturdays = range('2027-02-01', 350).filter((day) => day.date.getUTCDay() === 6);
+    expect(partnersCount(8, saturdays, {})).toBe(1);
+    expect(partnersCount(8, saturdays, { lapRefuerzoWheels: new Set<WheelId>(['saturday']) })).toBeGreaterThan(1);
+  });
+
+  it('la corrección semanal de laborables se aplica si los refuerzos de la semana completa son múltiplo del grupo', () => {
+    // 10 refuerzos por semana y 10 profesionales: sin corrección, cada uno haría siempre el mismo día.
+    const days = range('2027-02-01', 7 * 10).filter((day) => ![0, 6].includes(day.date.getUTCDay()));
+    const fridays = (options = {}) => {
+      const result = assignSingleWheel(
+        { pool: poolOf(10), days, guardiasByDay: days.map(() => 0), refuerzosByDay: days.map(() => 2) },
+        options,
+      );
+      return new Set(days.flatMap((day, index) => (day.date.getUTCDay() === 5 ? slotIds(result[index].refuerzos) : []))).size;
+    };
+    expect(fridays()).toBe(10);
+    expect(fridays({ breakWeeklyResonance: false })).toBe(2);
+  });
+
+  it('la corrección semanal cuenta los refuerzos configurados, no los que quedan tras reservar para AC', () => {
+    const days = range('2027-02-01', 5);
+    const input = { pool: poolOf(5), days, guardiasByDay: days.map(() => 0), refuerzosByDay: [1, 0, 1, 1, 1] };
+    const first = (extra: Partial<AssignmentInput>) => slotIds(assignSingleWheel({ ...input, ...extra })[0].refuerzos)[0];
+    expect(first({})).toBe('M2'); // 4 refuerzos: sin salto
+    expect(first({ configuredRefuerzosByDay: [1, 1, 1, 1, 1] })).toBe('M3');
+  });
+
+  it('en laborables no se suman las dos correcciones', () => {
+    const days = range('2027-02-01', 7 * 6).filter((day) => ![0, 6].includes(day.date.getUTCDay()));
+    const input = { pool: poolOf(10), days, guardiasByDay: days.map(() => 0), refuerzosByDay: days.map(() => 2) };
+    expect(assignSingleWheel({ ...input, lapRefuerzoWheels: new Set<WheelId>(['weekday']) })).toEqual(assignSingleWheel(input));
   });
 });

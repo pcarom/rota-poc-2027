@@ -1,5 +1,7 @@
 import { compareIsoDates, toIsoDate } from '../common/date.utils';
 import { DayInfo, DoctorInput, RotaType, ShiftRole } from './scheduling.types';
+import type { ShiftConfig } from './shift-config';
+import { dayShifts } from './shifts';
 import { WheelId, wheelForDay } from './single-wheel';
 
 /** Turno persistido de un cuadrante anterior, en el orden de `rota_assignments` (fecha, id). */
@@ -66,7 +68,8 @@ function nextPointer(
  * Calcula desde dónde arranca cada rueda al continuar el cuadrante del periodo anterior:
  * el médico siguiente al último que hizo un turno de esa rueda. Los días se
  * reclasifican con `previousDays` (las filas guardadas no saben qué día era festivo
- * oficial). `previous.assignments` debe venir ordenada por fecha y, dentro del día, por id.
+ * oficial) y sus plazas AC se cuentan con la configuración vigente (`shiftConfig`).
+ * `previous.assignments` debe venir ordenada por fecha y, dentro del día, por id.
  * `undefined` si ningún médico del orden anterior sigue en `pool` (nada que continuar).
  */
 export function buildWheelContinuation(
@@ -74,6 +77,7 @@ export function buildWheelContinuation(
   previous: PreviousPeriodRota,
   previousDays: DayInfo[],
   pool: DoctorInput[],
+  shiftConfig: ShiftConfig,
 ): WheelContinuation | undefined {
   const positionById = new Map(pool.map((doctor, index) => [doctor.id, index]));
   if (!previous.poolOrder.some((doctor) => positionById.has(doctor.id))) {
@@ -115,12 +119,16 @@ export function buildWheelContinuation(
     }
   }
 
-  // Un día AC sin guardia AC es un hueco (el AC del turno estaba de vacaciones y la cubrió AP),
-  // y en el periodo la rueda AC avanza en cada hueco: los del final del periodo también cuentan.
-  // Un cuadrante sin huecos (anterior a la cobertura AP) siempre tiene guardia el último día.
+  // Una guardia AC configurada que no está en el cuadrante es un hueco (el AC del turno estaba
+  // de vacaciones y la cubrió AP), y en el periodo la rueda AC avanza en cada hueco: los de los
+  // días posteriores a la última guardia también cuentan. Un día sin guardias AC configuradas
+  // no tiene huecos. Un hueco del mismo día que la última guardia no se distingue: a lo sumo
+  // desplaza el arranque un puesto.
   const trailingGaps =
     rotaType === 'AC'
-      ? previousDays.filter((day) => compareIsoDates(toIsoDate(day.date), lastGuardiaDate) > 0).length
+      ? previousDays
+          .filter((day) => compareIsoDates(toIsoDate(day.date), lastGuardiaDate) > 0)
+          .reduce((sum, day) => sum + dayShifts(day, shiftConfig).ac.length, 0)
       : 0;
   const guardiaPointer = lastGuardia === undefined ? undefined : next(lastGuardia);
 

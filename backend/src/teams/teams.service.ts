@@ -5,7 +5,13 @@ import { DataSource, Repository } from 'typeorm';
 import { fromIsoDate, toIsoDate } from '../common/date.utils';
 import { RotaEntity } from '../rota/entities/rota.entity';
 import { deleteRotaWithChildren } from '../rota/rota-deletion';
-import { DAY_CATEGORIES, DAY_CATEGORY_LABELS, DEFAULT_SHIFT_CONFIG, ShiftConfig } from '../scheduling/shift-config';
+import {
+  DAY_CATEGORIES,
+  DAY_CATEGORY_LABELS,
+  DEFAULT_SHIFT_CONFIG,
+  ShiftConfig,
+  normaliseShiftConfig,
+} from '../scheduling/shift-config';
 import { normaliseVacations, VacationRange } from '../scheduling/vacations';
 import { TeamDoctorDto } from './dto/team-doctors.dto';
 import { TeamDoctor, TeamEntity } from './team.entity';
@@ -94,13 +100,16 @@ export class TeamsService implements OnApplicationBootstrap {
   async setShiftConfig(teamId: number, config: ShiftConfig): Promise<TeamResponse> {
     const team = await this.findOrFail(teamId);
     for (const category of DAY_CATEGORIES) {
-      const { refuerzo } = config[category];
       // 'HH:00' compara bien como texto.
-      if (refuerzo.end <= refuerzo.start) {
+      const invalid = config[category].refuerzos.findIndex(({ start, end }) => end <= start);
+      if (invalid >= 0) {
         throw new BadRequestException(
-          `El refuerzo de «${DAY_CATEGORY_LABELS[category]}» debe terminar después de empezar, el mismo día.`,
+          `El refuerzo ${invalid + 1} de «${DAY_CATEGORY_LABELS[category]}» debe terminar después de empezar, el mismo día.`,
         );
       }
+    }
+    if (DAY_CATEGORIES.every((category) => Object.values(config[category]).every((shifts) => shifts.length === 0))) {
+      throw new BadRequestException('El equipo debe tener al menos un turno.');
     }
     // El ValidationPipe global (whitelist) ya ha quitado cualquier clave ajena a la configuración.
     team.shiftConfig = config;
@@ -109,7 +118,7 @@ export class TeamsService implements OnApplicationBootstrap {
   }
 
   async shiftConfigOf(teamId: number): Promise<ShiftConfig> {
-    return (await this.findOrFail(teamId)).shiftConfig;
+    return normaliseShiftConfig((await this.findOrFail(teamId)).shiftConfig);
   }
 
   async doctorsOf(teamId: number): Promise<TeamDoctor[]> {
@@ -173,7 +182,7 @@ export class TeamsService implements OnApplicationBootstrap {
       ...doctor,
       vacations: normaliseVacations(doctor.vacations ?? []),
     }));
-    return { id: team.id, name: team.name, doctors, shift_config: team.shiftConfig };
+    return { id: team.id, name: team.name, doctors, shift_config: normaliseShiftConfig(team.shiftConfig) };
   }
 }
 

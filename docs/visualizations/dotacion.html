@@ -219,7 +219,7 @@ footer p { max-width: none; }
       <div class="field"><label for="t-ap">Objetivo AP (h por periodo)</label><input class="num" id="t-ap" type="number" inputmode="numeric" min="1" max="8784"></div>
       <button type="button" class="btn" id="reset">Restablecer horarios del periodo</button>
     </div>
-    <p class="hint">Cambiar de periodo o de ajuste rápido recarga los horarios por defecto de ese periodo; después puede tocar lo que quiera. Horas de guardia entre 1 y 24; el refuerzo, entre 1 y 24. Los refuerzos por día son 1 o 2: el segundo de dos festivos consecutivos lleva siempre 2.</p>
+    <p class="hint">Cambiar de periodo o de ajuste rápido recarga los horarios por defecto de ese periodo; después puede tocar lo que quiera. Horas de guardia entre 1 y 24; el refuerzo, entre 1 y 24. En esta calculadora hay una guardia por grupo y día y los refuerzos son 1 o 2: el segundo de dos festivos consecutivos lleva siempre 2 (en la aplicación, desde el periodo 2027-2028, cada equipo puede configurar de 0 a 3 turnos de cada papel, también ese día).</p>
     <details>
       <summary>Festivos usados en <span id="hol-year"></span></summary>
       <div class="chips" id="hol-list"></div>
@@ -344,7 +344,7 @@ footer p { max-width: none; }
   </section>
 
   <footer>
-    <p><b>Supuestos de la calculadora.</b> Los resultados son los del algoritmo, no una media aproximada: la página repite la lógica del backend (<code>assignSingleWheel</code> en <code>single-wheel.ts</code>, <code>refuerzosForDay</code> y <code>planAcRefuerzos</code> en <code>assignment.service.ts</code>, <code>dayCategory</code> en <code>shift-config.ts</code>) sobre el periodo completo. Con vacaciones, repite también la restricción dura y el modo hueco de la guardia AC (<code>vacationGuardiaGap</code>) y la cobertura AP; los bloques de vacaciones son los del supuesto indicado junto a las entradas, no los de un cuadrante real. Simula un periodo sin cuadrante previo: no hay continuación del periodo anterior ni deudas heredadas. Los refuerzos que hacen los AC para llegar al mínimo mensual se reservan antes de repartir los de AP, igual que en la aplicación. Los profesionales son anónimos («AC 1», «AP 1»…) y el orden de la lista es el de numeración. Con los periodos 2026-2027 y 2027-2028 los festivos son los de Alicante (Comunitat Valenciana) más los festivos especiales de sanidad (los de enero son los de enero del año siguiente); el desplegable de arriba los lista. Con la configuración del periodo 2026-2027 todos sus días (también los de enero de 2027) usan las horas del horario histórico; desde el periodo 2027-2028 las fija la configuración de cada equipo.</p>
+    <p><b>Supuestos de la calculadora.</b> Los resultados son los del algoritmo, no una media aproximada: la página repite la lógica del backend (<code>assignSingleWheel</code> en <code>single-wheel.ts</code>, <code>planAcRefuerzos</code> en <code>assignment.service.ts</code>, <code>dayShifts</code> en <code>shifts.ts</code> y <code>dayCategory</code> en <code>shift-config.ts</code>) sobre el periodo completo, para una guardia por grupo y día. Si pone 2 refuerzos en todos los días de una rueda (por ejemplo, los sábados), la aplicación además la hace girar en cada vuelta exacta para variar las parejas: el reparto por profesional puede diferir ligeramente. Con vacaciones, repite también la restricción dura y el modo hueco de la guardia AC (<code>vacationGuardiaGap</code>) y la cobertura AP; los bloques de vacaciones son los del supuesto indicado junto a las entradas, no los de un cuadrante real. Simula un periodo sin cuadrante previo: no hay continuación del periodo anterior ni deudas heredadas. Los refuerzos que hacen los AC para llegar al mínimo mensual se reservan antes de repartir los de AP, igual que en la aplicación. Los profesionales son anónimos («AC 1», «AP 1»…) y el orden de la lista es el de numeración. Con los periodos 2026-2027 y 2027-2028 los festivos son los de Alicante (Comunitat Valenciana) más los festivos especiales de sanidad (los de enero son los de enero del año siguiente); el desplegable de arriba los lista. Con la configuración del periodo 2026-2027 todos sus días (también los de enero de 2027) usan las horas del horario histórico; desde el periodo 2027-2028 las fija la configuración de cada equipo.</p>
     <p>Si cambian <code>single-wheel.ts</code> o las reglas de refuerzo en el backend, hay que actualizar también esta copia (bloque «Motor»).</p>
   </footer>
 </div>
@@ -389,11 +389,11 @@ function buildDays(year) {
     const cat = special ? 'special_holiday' : pub ? 'holiday' : weekday === 6 ? 'saturday' : weekday === 0 ? 'sunday' : weekday === 5 ? 'friday' : 'weekday';
     days.push({ iso, weekday, month: (d.getUTCMonth() + 11) % 12, pub, hol, cat });
   }
-  // El día anterior al periodo es el 31 de enero de Y (dayBeforePeriod): festivo si es domingo o está en los festivos del año natural Y (el backend lo clasifica así).
+  // El día anterior al periodo es el 31 de enero de Y: festivo si es domingo o está en los festivos del año natural Y (el backend lo clasifica así).
   days.prevHol = new Date(Date.UTC(year, 0, 31)).getUTCDay() === 0 || HOLIDAYS[year].includes(`${year}-01-31`);
   return days;
 }
-// Refuerzos del día (refuerzosForDay): la categoría manda, salvo el segundo de dos festivos
+// Refuerzos del día (con la configuración por defecto, los de dayShifts del backend): la categoría manda, salvo el segundo de dos festivos
 // consecutivos (domingo incluido), que lleva 2. El día anterior al periodo (31 de enero de Y) es festivo sólo si es domingo.
 function refuerzosForDay(days, i, cfg) {
   const configured = cfg[days[i].cat].n;

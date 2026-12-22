@@ -1,7 +1,7 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
 import { RotaType } from '../scheduling/scheduling.types';
-import { ShiftConfig } from '../scheduling/shift-config';
+import { LegacyShiftConfig, ShiftConfig } from '../scheduling/shift-config';
 import { VacationRange } from '../scheduling/vacations';
 
 const isSqlJs = (process.env.DB_TYPE ?? '') === 'sqljs';
@@ -29,8 +29,9 @@ export class TeamEntity {
   @Column({ type: isSqlJs ? 'simple-json' : 'json' })
   doctors!: TeamDoctor[];
 
+  /** Puede tener aún la forma anterior: se lee siempre con `normaliseShiftConfig`. */
   @Column({ name: 'shift_config', type: isSqlJs ? 'simple-json' : 'json' })
-  shiftConfig!: ShiftConfig;
+  shiftConfig!: ShiftConfig | LegacyShiftConfig;
 
   @CreateDateColumn({ name: 'created_at', type: 'datetime', precision: isSqlJs ? undefined : 3 })
   createdAt!: Date;

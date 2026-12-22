@@ -2,13 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
-import { fromIsoDate, toIsoDate } from '../common/date.utils';
+import { addDays, fromIsoDate, toIsoDate } from '../common/date.utils';
 import { periodBounds } from '../common/period';
 import { isSanidadSpecialHoliday, sanidadSpecialHolidays } from '../common/sanidad-holidays';
 import { HolidayEntity } from '../rota/entities/holiday.entity';
 import { DayInfo, DayType } from '../scheduling/scheduling.types';
-import { ShiftConfig } from '../scheduling/shift-config';
-import { guardiaShiftDetails } from '../scheduling/shifts';
 
 export interface HolidayApiItem {
   date: string;
@@ -94,30 +92,41 @@ function isHolidayForCity(holiday: HolidayApiItem, regionCode?: string): boolean
 }
 
 // Los festivos especiales de sanidad son festivo aunque no figuren en `holidays`.
-export function classifyDay(date: Date, holidays: Set<Date>, config: ShiftConfig): DayInfo {
-  const weekday = date.getUTCDay();
-  const specialHoliday = isSanidadSpecialHoliday(toIsoDate(date));
-  const publicHoliday = specialHoliday || hasHolidayDate(holidays, date);
-  const dayType: DayType = publicHoliday || weekday === 0 ? 'holiday' : weekday === 6 ? 'saturday' : 'weekday';
+function isPublicHoliday(date: Date, holidays: Set<Date>): boolean {
+  return isSanidadSpecialHoliday(toIsoDate(date)) || hasHolidayDate(holidays, date);
+}
 
+/**
+ * Tipo de día. Para saber si es el segundo de dos festivos consecutivos mira el día anterior,
+ * así que `holidays` debe incluirlo si es festivo aunque quede fuera del periodo (31 de enero).
+ */
+export function classifyDay(date: Date, holidays: Set<Date>): DayInfo {
+  const weekday = date.getUTCDay();
+  const publicHoliday = isPublicHoliday(date, holidays);
+  const dayType: DayType = publicHoliday || weekday === 0 ? 'holiday' : weekday === 6 ? 'saturday' : 'weekday';
+  if (dayType !== 'holiday') {
+    return { date, dayType, publicHoliday };
+  }
+
+  const previousDate = fromIsoDate(addDays(toIsoDate(date), -1));
   return {
     date,
     dayType,
     publicHoliday,
-    ...(dayType === 'holiday' ? { specialHoliday } : {}),
-    ...guardiaShiftDetails({ date, dayType, publicHoliday, specialHoliday }, config),
+    specialHoliday: isSanidadSpecialHoliday(toIsoDate(date)),
+    consecutiveHoliday: previousDate.getUTCDay() === 0 || isPublicHoliday(previousDate, holidays),
   };
 }
 
 /** Días del periodo de `year`: del 1 de febrero de `year` al 31 de enero de `year + 1`. */
-export function classifyPeriod(year: number, holidays: Set<Date>, config: ShiftConfig): DayInfo[] {
+export function classifyPeriod(year: number, holidays: Set<Date>): DayInfo[] {
   const days: DayInfo[] = [];
   const bounds = periodBounds(year);
   const current = fromIsoDate(bounds.start);
   const end = fromIsoDate(bounds.end);
 
   while (current <= end) {
-    days.push(classifyDay(new Date(current), holidays, config));
+    days.push(classifyDay(new Date(current), holidays));
     current.setUTCDate(current.getUTCDate() + 1);
   }
 

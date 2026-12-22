@@ -29,33 +29,51 @@ export function wheelForDay(day: DayInfo): WheelId {
 
 export interface AssignmentInput {
   pool: DoctorInput[];
-  // Días del periodo en orden cronológico, ya con las duraciones efectivas (AP incluido).
+  // Días del periodo en orden cronológico; el resto de listas usan su mismo índice.
   days: DayInfo[];
-  // Médicos requeridos por día (mismo índice que `days`), guardias y refuerzos juntos.
-  requiredByDay: number[];
-  // Cuántos de los requeridos de cada día son refuerzos (los últimos). Sin él, todos son guardias.
+  // Guardias propias del grupo cada día.
+  guardiasByDay: number[];
+  // Guardias AC que cubre este grupo (sólo AP): salen de la rueda de guardias tras las propias.
+  coberturasByDay?: number[];
+  // Refuerzos que hace este grupo cada día.
   refuerzosByDay?: number[];
+  // Refuerzos configurados cada día, los haga quien los haga; sin ellos, `refuerzosByDay`.
+  configuredRefuerzosByDay?: number[];
+  // Ruedas de refuerzos con 2 o más refuerzos en todos sus días: giran en cada vuelta exacta.
+  lapRefuerzoWheels?: ReadonlySet<WheelId>;
   // Continuación del periodo anterior; sin ella las ruedas arrancan como siempre.
   continuation?: WheelContinuation;
   // Días de vacaciones de cada médico; sin ellas nadie está de vacaciones.
   vacations?: VacationDays;
 }
 
-/** Plazas de guardia y de refuerzo de un día. */
-function splitSlots(
-  input: AssignmentInput,
-  dayIndex: number,
-): { guardia: number; refuerzo: number } {
-  const required = input.requiredByDay[dayIndex];
-  const refuerzo = Math.min(input.refuerzosByDay?.[dayIndex] ?? 0, required);
-  return { guardia: required - refuerzo, refuerzo };
+/**
+ * Médicos de un día, una posición por plaza y en el orden en que se eligieron (`undefined` =
+ * plaza sin cubrir). `guardias` lleva primero las propias y después las coberturas.
+ */
+export interface DaySlots {
+  guardias: (DoctorInput | undefined)[];
+  refuerzos: (DoctorInput | undefined)[];
 }
+
+/** Giro de la rueda de guardias: cada `laps` vueltas (0 = nunca) avanza `steps` puestos sin deuda. */
+export interface GuardiaTurn {
+  laps: number;
+  steps: number;
+}
+
+const NO_TURN: GuardiaTurn = { laps: 0, steps: 0 };
+const ONE_STEP_PER_LAP: GuardiaTurn = { laps: 1, steps: 1 };
 
 interface Wheel {
   pointer: number;
   // Turnos debidos, en orden FIFO: cada salto añade una entrada, de modo que un mismo
   // médico puede aparecer varias veces (una por turno que se le ha saltado).
   pending: string[];
+  // Plazas propias que ha dado la rueda (con huecos, sin coberturas) y cuántas llevaba en su
+  // último giro por vuelta exacta.
+  consumed: number;
+  turnedAt: number;
 }
 
 /**
@@ -90,7 +108,8 @@ export function staggeredInitialPointers(poolSize: number): Record<WheelId, numb
  * trabajó el 31 de enero descansa el 1 de febrero (`input.continuation`). Cada día se
  * cubren primero las guardias y después los refuerzos; un médico elegido para la guardia
  * no está disponible para el refuerzo de ese día. Si un día requiere varios médicos de
- * una rueda, se toman los siguientes.
+ * una rueda, se toman los siguientes. Las coberturas (`coberturasByDay`, guardias AC que hace
+ * AP) salen de la rueda de guardias tras las propias y antes que los refuerzos.
  *
  * Choque con el día de descanso: «saltar y conservar turno». Un médico no está
  * descansado si hizo guardia el día anterior (en cualquier rueda) o ya ha sido
@@ -104,34 +123,42 @@ export function staggeredInitialPointers(poolSize: number): Record<WheelId, numb
  * Descanso blando: si en todo el grupo no hay suficientes descansados para cubrir el
  * día, se completa con no descansados siguiendo el orden de la rueda (pendientes
  * primero). Esos huecos no generan deuda nueva: no se ha saltado a nadie, se ha
- * incumplido el descanso porque no había alternativa. Esta rama es inalcanzable
- * desde `generateRota` (su tamaño mínimo de grupo, 2 × pico de cobertura, garantiza
- * siempre suficientes descansados) y sólo existe por robustez ante llamadas directas.
- * Lanza `InfeasiblePoolError` si algún día no tiene suficientes médicos distintos.
+ * incumplido el descanso porque no había alternativa. Sin vacaciones ni coberturas esta rama
+ * es inalcanzable desde `generateRota`: su tamaño mínimo de grupo, 2 × pico de turnos
+ * propios, garantiza siempre suficientes descansados. Lanza `InfeasiblePoolError` si algún
+ * día no tiene suficientes médicos distintos para sus turnos propios (sin las coberturas,
+ * que son de mejor esfuerzo).
  *
  * Vacaciones (`input.vacations`): restricción dura, también en el descanso blando. Quien
  * está de vacaciones se salta SIN apuntar deuda (sus turnos pasan a los siguientes y a la
  * vuelta ocupa su sitio natural en la rueda); las deudas que ya tuviera por descanso se
  * conservan hasta que vuelva. Si un día no hay disponibles para todos los huecos, se
- * cubren los que se puedan (primero la guardia) y el resto queda sin cubrir: el día
- * devuelve menos médicos de los requeridos, nunca un error.
+ * cubren los que se puedan (primero la guardia) y el resto queda sin cubrir: son siempre
+ * las últimas plazas (`undefined`), nunca un error.
  *
  * `vacationGuardiaGap` (desactivada por defecto; la usa el grupo AC): si, tras cobrar las
  * deudas libres de la cola, el médico del puntero de la rueda de guardias está de
  * vacaciones, el puntero avanza un puesto SIN deuda y esa guardia queda vacía (hueco) en
  * lugar de pasar al siguiente: los demás conservan exactamente sus días y el hueco lo cubre
- * otro grupo. Sólo afecta al médico del puntero; un ausente al que se llega tras un salto
+ * otro grupo. Con varias guardias se decide plaza a plaza, así que el hueco queda en su
+ * posición. Sólo afecta al médico del puntero; un ausente al que se llega tras un salto
  * por descanso se salta sin deuda como siempre. Las ruedas de refuerzos no cambian.
  *
  * `breakWeeklyResonance` (activada por defecto) aplica la corrección de la resonancia
  * semanal a la rueda de refuerzos de laborables; ver `startsFullWorkWeek`.
  *
- * `breakLapResonance` (activada por defecto) corrige la resonancia de la rueda única:
- * si el tamaño del grupo es múltiplo de 7, cada vuelta de la rueda dura un número exacto
- * de semanas y cada médico caería siempre el mismo día de la semana. Por eso, cada N
- * días (N = tamaño del grupo) la rueda de guardias avanza un puesto SIN apuntar deuda.
- * El saltado hace el último día de esa vuelta, así que nadie pierde guardias, y el día
- * de la semana de cada médico se desplaza uno en cada vuelta.
+ * `breakLapResonance` (activada por defecto) corrige la resonancia de la vuelta: si el tamaño
+ * del grupo N es múltiplo de 7 y hay una guardia al día, cada vuelta dura semanas completas y
+ * cada médico caería siempre el mismo día. Por eso, al terminar una vuelta (N plazas propias,
+ * contando las que quedan como hueco y no las coberturas) la rueda de guardias avanza un puesto
+ * SIN apuntar deuda. El saltado hace el último turno de la vuelta siguiente, así que nadie
+ * pierde guardias. Las ruedas de refuerzos de `lapRefuerzoWheels` giran igual, pero sólo si la
+ * vuelta termina al acabar un día (en laborables, sólo si no actúa la corrección semanal).
+ *
+ * `guardiaTurn` sustituye esa regla en la rueda de guardias por otro giro. Con una dotación que
+ * no sea de una guardia al día ninguno vale siempre (el mismo giro rompe unas resonancias y
+ * crea otras), y quien llama elige midiendo (`assignRota`). Si la vuelta termina a mitad de día,
+ * la rueda gira ahí mismo, entre dos plazas del día.
  */
 export function assignSingleWheel(
   input: AssignmentInput,
@@ -139,31 +166,34 @@ export function assignSingleWheel(
     breakWeeklyResonance = true,
     breakLapResonance = true,
     vacationGuardiaGap = false,
+    guardiaTurn,
   }: {
     breakWeeklyResonance?: boolean;
     breakLapResonance?: boolean;
     vacationGuardiaGap?: boolean;
+    guardiaTurn?: GuardiaTurn;
   } = {},
-): DoctorInput[][] {
-  const { pool, days } = input;
+): DaySlots[] {
+  const { pool, days, guardiasByDay } = input;
   const size = pool.length;
   const doctorById = new Map(pool.map((doctor) => [doctor.id, doctor]));
   const { continuation } = input;
   const vacations: VacationDays = input.vacations ?? new Map();
   const initialPointers = staggeredInitialPointers(size);
+  const newWheel = (pointer: number): Wheel => ({ pointer, pending: [], consumed: 0, turnedAt: 0 });
   // Un puntero continuado se usa tal cual; el desplazamiento sólo vale para el arranque por defecto.
   const buildRefuerzoWheels = (): Record<WheelId, Wheel> => {
     const start = (wheel: WheelId): number =>
       (continuation?.refuerzo[wheel] ?? initialPointers[wheel] + Math.floor(size / 2)) % size;
     return {
-      weekday: { pointer: start("weekday"), pending: [] },
-      saturday: { pointer: start("saturday"), pending: [] },
-      sunday: { pointer: start("sunday"), pending: [] },
-      holiday: { pointer: start("holiday"), pending: [] },
+      weekday: newWheel(start("weekday")),
+      saturday: newWheel(start("saturday")),
+      sunday: newWheel(start("sunday")),
+      holiday: newWheel(start("holiday")),
     };
   };
   // Rueda única: todas las guardias, sea cual sea el tipo de día, comparten esta rueda (puntero y deuda).
-  const guardiaWheel: Wheel = { pointer: (continuation?.guardia ?? 0) % size, pending: [] };
+  const guardiaWheel = newWheel((continuation?.guardia ?? 0) % size);
   const refuerzoWheels = buildRefuerzoWheels();
   const lastAssigned = new Map<string, string>();
   // Quien trabajó el 31 de enero anterior descansa el primer día del periodo.
@@ -173,57 +203,70 @@ export function assignSingleWheel(
       lastAssigned.set(doctorId, dayBeforeFirst);
     }
   }
-  const result: DoctorInput[][] = [];
+  const result: DaySlots[] = [];
+
+  // Corrección semanal: refuerzos configurados de una semana completa, múltiplo del grupo.
+  const configuredRefuerzos = input.configuredRefuerzosByDay ?? input.refuerzosByDay ?? [];
+  const startsResonantWeek = (dayIndex: number): boolean => {
+    if (!breakWeeklyResonance || !startsFullWorkWeek(days, dayIndex)) {
+      return false;
+    }
+    const weekly = configuredRefuerzos
+      .slice(dayIndex, dayIndex + WORKDAYS_PER_WEEK)
+      .reduce((sum, count) => sum + count, 0);
+    return weekly > 0 && weekly % size === 0;
+  };
+  const defaultTurn = breakLapResonance && size % DAYS_PER_WEEK === 0 ? ONE_STEP_PER_LAP : NO_TURN;
+  const turn = guardiaTurn ?? defaultTurn;
+  const turnsOnLap = new Set<Wheel>();
+  if (breakLapResonance) {
+    for (const wheel of input.lapRefuerzoWheels ?? []) {
+      if (wheel !== "weekday" || !days.some((_, dayIndex) => startsResonantWeek(dayIndex))) {
+        turnsOnLap.add(refuerzoWheels[wheel]);
+      }
+    }
+  }
+  // `turnedAt` evita girar dos veces por la misma vuelta si hay días sin turnos entre medias.
+  const turnAfterLaps = (wheel: Wheel, { laps, steps }: GuardiaTurn): void => {
+    if (laps > 0 && wheel.consumed > wheel.turnedAt && wheel.consumed % (size * laps) === 0) {
+      wheel.pointer = (wheel.pointer + steps) % size;
+      wheel.turnedAt = wheel.consumed;
+    }
+  };
 
   for (const [dayIndex, day] of days.entries()) {
-    // Corrección de la resonancia: con tantos médicos como laborables tiene la semana, la
-    // rueda de refuerzos de laborables da una vuelta exacta cada semana y cada médico cae siempre el
-    // mismo día (el del viernes no llega nunca al sábado). Como se hace a mano, el lunes
-    // de cada semana de 5 laborables se salta un puesto SIN apuntar deuda: el saltado
-    // hace el viernes, así que nadie pierde guardias y el día de cada uno va rotando.
-    if (breakWeeklyResonance && size === WORKDAYS_PER_WEEK && startsFullWorkWeek(days, dayIndex)) {
+    // Si los refuerzos de la semana dan vueltas exactas, cada médico cae siempre el mismo día
+    // (el del viernes no llega nunca al sábado). Como se hace a mano, el lunes de cada semana
+    // de 5 laborables se salta un puesto SIN apuntar deuda: el saltado hace el viernes, así
+    // que nadie pierde refuerzos y el día de cada uno va rotando.
+    if (startsResonantWeek(dayIndex)) {
       const wheel = refuerzoWheels.weekday;
       wheel.pointer = (wheel.pointer + 1) % size;
     }
-
-    // Lo mismo para la rueda de guardias con grupos múltiplos de 7: cada N días gira un
-    // puesto sin deuda, para que nadie quede fijo en el mismo día de la semana.
-    if (breakLapResonance && size % DAYS_PER_WEEK === 0 && dayIndex > 0 && dayIndex % size === 0) {
-      guardiaWheel.pointer = (guardiaWheel.pointer + 1) % size;
+    const refuerzoWheel = refuerzoWheels[wheelForDay(day)];
+    if (turnsOnLap.has(refuerzoWheel)) {
+      turnAfterLaps(refuerzoWheel, ONE_STEP_PER_LAP);
     }
 
     const currentDate = toIsoDate(day.date);
     const previousDate = addDays(currentDate, -1);
-    const slots = splitSlots(input, dayIndex);
-    const required = slots.guardia + slots.refuerzo;
+    const guardias = guardiasByDay[dayIndex];
+    const coberturas = input.coberturasByDay?.[dayIndex] ?? 0;
+    const refuerzos = input.refuerzosByDay?.[dayIndex] ?? 0;
     const isRested = (doctorId: string): boolean =>
       lastAssigned.get(doctorId) !== previousDate;
     const isAway = (doctorId: string): boolean => isOnVacation(vacations, doctorId, currentDate);
 
-    if (size < required) {
+    if (size < guardias + refuerzos) {
       throw new InfeasiblePoolError(
         `No hay suficientes profesionales elegibles el ${currentDate}. El grupo es demasiado pequeño.`,
       );
     }
 
     const chosen: string[] = [];
-    const fill = (wheel: Wheel, requested: number): void => {
-      const isFree = (doctorId: string): boolean =>
-        isRested(doctorId) && !chosen.includes(doctorId) && !isAway(doctorId);
-      let count = requested;
-      // Modo hueco: el turno del ausente queda vacío para que lo cubra el otro grupo y el resto
-      // del grupo conserve sus días. Va antes de elegir el camino (normal o descanso blando)
-      // para que ambos lo apliquen igual; una deuda libre en la cola se cobra antes.
-      if (
-        vacationGuardiaGap &&
-        wheel === guardiaWheel &&
-        count > 0 &&
-        !wheel.pending.some(isFree) &&
-        isAway(pool[wheel.pointer].id)
-      ) {
-        wheel.pointer = (wheel.pointer + 1) % size;
-        count -= 1;
-      }
+    const isFree = (doctorId: string): boolean =>
+      isRested(doctorId) && !chosen.includes(doctorId) && !isAway(doctorId);
+    const fill = (wheel: Wheel, count: number): void => {
       const target = chosen.length + count;
       const freeCount = pool.filter((doctor) => isFree(doctor.id)).length;
 
@@ -284,17 +327,50 @@ export function assignSingleWheel(
       wheel.pointer = (wheel.pointer + furthest + 1) % size;
     };
 
-    fill(guardiaWheel, slots.guardia);
-    if (slots.refuerzo > 0) {
-      fill(refuerzoWheels[wheelForDay(day)], slots.refuerzo);
-    }
+    // Elige `count` médicos de la rueda; las plazas que no se puedan cubrir son las últimas.
+    const take = (wheel: Wheel, count: number): (DoctorInput | undefined)[] => {
+      const first = chosen.length;
+      if (count > 0) {
+        fill(wheel, count);
+      }
+      return Array.from({ length: count }, (_, slot) => doctorById.get(chosen[first + slot]));
+    };
+    // Modo hueco: la plaza del ausente queda vacía para que la cubra el otro grupo y el resto
+    // del grupo conserve sus días; una deuda libre en la cola se cobra antes.
+    const takeOrLeaveGap = (wheel: Wheel): DoctorInput | undefined => {
+      if (!wheel.pending.some(isFree) && isAway(pool[wheel.pointer].id)) {
+        wheel.pointer = (wheel.pointer + 1) % size;
+        return undefined;
+      }
+      return take(wheel, 1)[0];
+    };
+
+    // Las guardias propias se eligen por tramos que acaban donde acaba la vuelta: si es a mitad
+    // de día, la rueda gira ahí y nadie pierde su turno. Las coberturas van con el último tramo.
+    const guardiaSlots: (DoctorInput | undefined)[] = [];
+    let remaining = guardias;
+    do {
+      if (remaining > 0) {
+        turnAfterLaps(guardiaWheel, turn);
+      }
+      const leftInLap = size - (guardiaWheel.consumed % size);
+      const own = turn.laps > 0 ? Math.min(remaining, leftInLap) : remaining;
+      remaining -= own;
+      const count = own + (remaining === 0 ? coberturas : 0);
+      guardiaSlots.push(
+        ...(vacationGuardiaGap
+          ? Array.from({ length: count }, () => takeOrLeaveGap(guardiaWheel))
+          : take(guardiaWheel, count)),
+      );
+      guardiaWheel.consumed += own;
+    } while (remaining > 0);
+    const refuerzoSlots = take(refuerzoWheel, refuerzos);
+    refuerzoWheel.consumed += refuerzos;
 
     for (const doctorId of chosen) {
       lastAssigned.set(doctorId, currentDate);
     }
-    result.push(
-      chosen.map((doctorId) => doctorById.get(doctorId) as DoctorInput),
-    );
+    result.push({ guardias: guardiaSlots, refuerzos: refuerzoSlots });
   }
 
   return result;
